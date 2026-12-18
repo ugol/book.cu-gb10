@@ -7,7 +7,8 @@ NVCC = nvcc
 OUTPUT_FILE = -o $@
 
 # Compiler flags
-NVCC_FLAGS = -O2 -I.
+ARCH ?= sm_121
+NVCC_FLAGS = -O2 -arch=$(ARCH) -I.
 
 # All targets
 TARGETS = vector_add matrix_add transpose gemm softmax conv1d conv2d maxpool2d
