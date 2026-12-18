@@ -5,7 +5,8 @@
 NVCC = nvcc
 
 # Compiler flags
-NVCC_FLAGS = -O2
+ARCH ?= sm_121
+NVCC_FLAGS = -O2 -arch=$(ARCH)
 
 # Targets
 TARGETS = vecadd vecadd_scalable tensor_add_3d
