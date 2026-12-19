@@ -109,8 +109,8 @@ def main():
         if name == "position_embedding_table":
             # Custom code calls positional embedding with indices shaped [1,T];
             # baseline uses [T]. Both broadcast identically after unsqueeze.
-            def position_hook(_module, _inputs, output):
-                custom_outputs[name] = output.detach().squeeze(0).clone()
+            def position_hook(_module, _inputs, output, key=name):
+                custom_outputs[key] = output.detach().squeeze(0).clone()
             handles.append(custom_modules[counterpart].register_forward_hook(position_hook))
         else:
             handles.append(custom_modules[counterpart].register_forward_hook(record(custom_outputs, name)))
