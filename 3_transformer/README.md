@@ -34,6 +34,10 @@ A minimal character-level GPT implementation that demonstrates integrating custo
 - **KV caching** for efficient autoregressive generation
 - **Optimized kernels**: GEMV operations for inference speedup
 
+## NVIDIA DGX Spark (GB10 / SM121)
+
+**For the GB10-specific environment, build and smoke-test commands, use [GB10.md](GB10.md).** Keep the existing CUDA-enabled ARM64 PyTorch installation: the original generic dependency installation command below is not recommended on DGX Spark because it can replace the working PyTorch wheel.
+
 ## 🔧 Setup & Installation
 
 ### Prerequisites
