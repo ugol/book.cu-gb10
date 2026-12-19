@@ -4,8 +4,8 @@
 
 | Source tree | Book topic | Proposed GB10 strategy | Status |
 | --- | --- | --- | --- |
-| `0_vecadd` | Chapter 2 — basics | Compile with `sm_121` and check numerical output | unverified |
-| `1_naive` | Chapter 3 — primitives | Compile with `sm_121`; verify results | unverified |
+| `0_vecadd` | Chapter 2 — basics | Compile with `sm_121` and check numerical output | **GB10: passed (3 examples, user report 2026-12-19)** |
+| `1_naive` | Chapter 3 — primitives | Build to `bin/` to avoid executable/source-directory collisions; validate all examples | **Build fix committed; rerun required** |
 | `2_mnist` | Chapter 4 — training | CUDA-enabled ARM64 PyTorch; run all levels | unverified |
 | `3_transformer` | Chapter 5 — inference | Rebuild extensions for `sm_121`; compare outputs | unverified |
 | `4_optim` | Chapter 6 — optimization | Preserve all kernel stages; benchmark on GB10 | unverified |
@@ -31,3 +31,11 @@
 - `5_tensor_cores/main.py` hardcodes `9.0a` and uses Hopper WGMMA entry points.
 - `8_distributed/tensor_parallel/Makefile` includes `/usr/lib/x86_64-linux-gnu/openmpi`.
 - `9_cutlass/fp4/build.sh` targets CUTLASS SM100a example 72a.
+
+## GB10 results reported on 2026-12-19
+
+- Ubuntu/Linux aarch64, kernel `7.0.0-1027-nvidia`, driver `580.196.07`, CUDA 13.0 (`nvcc 13.0.88`).
+- `0_vecadd`: all three examples compiled and passed numerical checks.
+- `gb10/device_info`: initial build failed because CUDA 13 removed `cudaDeviceProp::memoryClockRate`; corrected to an attribute query; rerun pending.
+- `1_naive`: `vector_add` and `matrix_add` compiled; `transpose` failed at link step because the original target name collided with source directory. Build outputs moved to `bin/`; full test pending.
+- PyTorch unavailable, so Python-extension examples cannot be tested yet.
