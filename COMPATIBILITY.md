@@ -38,7 +38,7 @@
 - `0_vecadd`: all three examples compiled and passed numerical checks.
 - `gb10/device_info`: passed; 1 GPU (GB10 SM121), 48 SMs, 32-lane warp, 1024 threads/block, 48 KiB shared memory/block; managed, concurrent and pageable memory access and host page tables all report enabled.
 - `1_naive`: all eight examples built and passed CPU/GPU checks after build outputs moved to `bin/`. The `conv1d` illustrative expected-value message was incorrect for the 32-sample window; corrected in source (GPU/CPU validation was already passing).
-- PyTorch unavailable, so Python-extension examples cannot be tested yet.
+- Python venv now has PyTorch `2.16.0+cu132` (reports CUDA 13.2), CUDA available, device `NVIDIA GB10`, compute capability `(12, 1)`; confirmed by user on 2026-12-19. Python examples still untested. NumPy missing; PyTorch emits a NumPy initialization warning. System `nvcc` remains CUDA 13.0; C++/CUDA extension builds need separate verification.
 
 ## Measurement caveat
 
