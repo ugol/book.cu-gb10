@@ -5,7 +5,7 @@
 | Source tree | Book topic | Proposed GB10 strategy | Status |
 | --- | --- | --- | --- |
 | `0_vecadd` | Chapter 2 — basics | Compile with `sm_121` and check numerical output | **GB10: passed (3 examples, user report 2026-12-19)** |
-| `1_naive` | Chapter 3 — primitives | Build to `bin/` to avoid executable/source-directory collisions; validate all examples | **Build fix committed; rerun required** |
+| `1_naive` | Chapter 3 — primitives | Build to `bin/` to avoid executable/source-directory collisions; validate all examples | **GB10: passed (8 examples, user report 2026-12-19)** |
 | `2_mnist` | Chapter 4 — training | CUDA-enabled ARM64 PyTorch; run all levels | unverified |
 | `3_transformer` | Chapter 5 — inference | Rebuild extensions for `sm_121`; compare outputs | unverified |
 | `4_optim` | Chapter 6 — optimization | Preserve all kernel stages; benchmark on GB10 | unverified |
@@ -36,6 +36,10 @@
 
 - Ubuntu/Linux aarch64, kernel `7.0.0-1027-nvidia`, driver `580.196.07`, CUDA 13.0 (`nvcc 13.0.88`).
 - `0_vecadd`: all three examples compiled and passed numerical checks.
-- `gb10/device_info`: initial build failed because CUDA 13 removed `cudaDeviceProp::memoryClockRate`; corrected to an attribute query; rerun pending.
-- `1_naive`: `vector_add` and `matrix_add` compiled; `transpose` failed at link step because the original target name collided with source directory. Build outputs moved to `bin/`; full test pending.
+- `gb10/device_info`: passed; 1 GPU (GB10 SM121), 48 SMs, 32-lane warp, 1024 threads/block, 48 KiB shared memory/block; managed, concurrent and pageable memory access and host page tables all report enabled.
+- `1_naive`: all eight examples built and passed CPU/GPU checks after build outputs moved to `bin/`. The `conv1d` illustrative expected-value message was incorrect for the 32-sample window; corrected in source (GPU/CPU validation was already passing).
 - PyTorch unavailable, so Python-extension examples cannot be tested yet.
+
+## Measurement caveat
+
+GPU durations printed as `0 ms` in the chapter examples are a limitation of coarse timing/display precision, **not** evidence of zero execution time. For performance experiments use CUDA events, sufficient iterations and report milliseconds/microseconds with meaningful resolution. The chapter 2 3D example explicitly does not measure asynchronous GPU time.
