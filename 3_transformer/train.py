@@ -361,14 +361,9 @@ class CustomBlock(nn.Module):
         self.add = Add()
 
     def forward(self, x):
-        x = self.ln1(x)
-        y = self.sa(x)
-        x = x + y
-
-        x = self.ln2(x)
-        y = self.ffwd(x)
-        x = x + y
-
+        # Pre-norm residual blocks: preserve x across each normalization.
+        x = x + self.sa(self.ln1(x.contiguous()))
+        x = x + self.ffwd(self.ln2(x.contiguous()))
         return x
 
 class CustomTransformer(nn.Module):
@@ -459,26 +454,19 @@ if __name__ == "__main__":
 
     print(f"Custom Model Parameters: {sum(p.numel() for p in custom_model.parameters()):,}")
 
-    print("\n=== Diagnostic: Comparing model outputs ===")
-    torch.manual_seed(1337)  
+    # Do not compare a trained baseline against an untrained custom model.
+    # Their parameterizations also differ (the custom lm_head has no bias).
+    # At this stage, only verify that custom initial outputs are finite.
+    print("\n=== Diagnostic: Custom model initialization sanity check ===")
+    torch.manual_seed(1337)
     test_xb, test_yb = get_batch('train')
-    
     with torch.no_grad():
-        pytorch_logits, pytorch_loss = pytorch_model(test_xb, test_yb)
         custom_logits, custom_loss = custom_model(test_xb, test_yb)
-    
-    print(f"PyTorch loss: {pytorch_loss.item():.6f}")
-    print(f"Custom CUDA loss: {custom_loss.item():.6f}")
-    print(f"Loss difference: {abs(pytorch_loss.item() - custom_loss.item()):.6f}")
-    
-    logits_diff = torch.abs(pytorch_logits - custom_logits).max()
-    print(f"Max logits difference: {logits_diff.item():.6f}")
-    
-    pytorch_preds = pytorch_logits.argmax(dim=-1)
-    custom_preds = custom_logits.argmax(dim=-1)
-    matches = (pytorch_preds == custom_preds).float().mean()
-    print(f"Token prediction match rate: {matches.item()*100:.2f}%")
-    print("=" * 50)
+    if not torch.isfinite(custom_loss).item() or not torch.isfinite(custom_logits).all().item():
+        raise RuntimeError("Custom model produced non-finite initial outputs")
+    print(f"Custom CUDA initial loss: {custom_loss.item():.6f} (finite)")
+    print("Numerical parity with PyTorch has NOT been established.")
+    print("==================================================")
 
     custom_start_time = time.time()
 
