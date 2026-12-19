@@ -246,9 +246,16 @@ int main() {
         }
         std::cout << std::endl;
 
-        std::cout << "\nVerification: For averaging kernel, output[" << kernel_size/2 << "] should be ~"
-                  << (kernel_size * 4.5f) / kernel_size << " (average of 0-9 pattern)" << std::endl;
-        std::cout << "Actual output[" << kernel_size/2 << "] = " << h_out_gpu[kernel_size/2] << std::endl;
+        // A 32-sample window does not cover an integer number of 0-9 cycles.
+        // At offset 16, the window sum is 148, so its average is 148/32 = 4.625.
+        const int sample = kernel_size / 2;
+        float expected = 0.0f;
+        for (int j = 0; j < kernel_size; ++j)
+            expected += h_in[sample + j] * h_kernel[j];
+        std::cout << "\nVerification: output[" << sample
+                  << "] expected from the actual 32-sample window: "
+                  << expected << std::endl;
+        std::cout << "Actual output[" << sample << "] = " << h_out_gpu[sample] << std::endl;
     }
 
     // Clean up memory
