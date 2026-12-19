@@ -95,7 +95,7 @@ class AddFunction(Function):
 
         # Call CUDA kernel for backward pass
         import custom_training_extension as cte
-        cte.add_bwd(grad_out, grad_a_broadcast, grad_b_broadcast)
+        cte.add_bwd(grad_out.contiguous(), grad_a_broadcast, grad_b_broadcast)
 
         # If broadcasting occurred, sum gradients over broadcast dimensions
         # to match original input shapes
