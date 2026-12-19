@@ -44,6 +44,10 @@ class AddFunction(Function):
         """
         # Handle tensor broadcasting (PyTorch's automatic broadcasting)
         a_broadcast, b_broadcast = torch.broadcast_tensors(a, b)
+        # Raw-pointer CUDA kernels assume dense row-major storage; expanded
+        # broadcast views often have zero strides and cannot be indexed flat.
+        a_broadcast = a_broadcast.contiguous()
+        b_broadcast = b_broadcast.contiguous()
 
         # Save original tensors and broadcast shapes for backward pass
         ctx.save_for_backward(a, b)
