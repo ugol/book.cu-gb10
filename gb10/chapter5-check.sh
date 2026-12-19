@@ -9,9 +9,20 @@ python - <<'PY'
 import os
 import sys
 import importlib.util
+from pathlib import Path
+import sysconfig
 import torch
 
 print("Python:", sys.version.split()[0])
+include_dir = sysconfig.get_path("include")
+python_h = Path(include_dir) / "Python.h"
+print("Python development headers:", str(python_h), "found" if python_h.is_file() else "MISSING")
+if not python_h.is_file():
+    raise SystemExit(
+        "ERROR: Missing Python.h for Python "
+        + f"{sys.version_info.major}.{sys.version_info.minor}. "
+        + f"On Ubuntu run: sudo apt install python{sys.version_info.major}.{sys.version_info.minor}-dev"
+    )
 print("PyTorch:", torch.__version__)
 print("PyTorch CUDA:", torch.version.cuda)
 print("PyTorch built architectures:", torch.cuda.get_arch_list())
