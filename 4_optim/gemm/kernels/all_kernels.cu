@@ -92,3 +92,20 @@ void runKernel6(int M, int N, int K, at_fp16 *A, at_fp16 *B, at_fp16 *C, int *DB
   gemm_vectorize<BM, BN, BK, TM, TN><<<gridDim, blockDim>>>(M, N, K, 
     reinterpret_cast<fp16*>(A), reinterpret_cast<fp16*>(B), reinterpret_cast<fp16*>(C));
 }
+
+// Experimental K7: same vectorized GEMM algorithm as K6, smaller output tile.
+// On 512^3: 64 blocks instead of K6's 16, improving spatial GPU coverage.
+// The 4x4 per-thread result tile also reduces the register accumulator count.
+// Keep K6 unchanged for direct comparison.
+void runKernel7(int M, int N, int K, at_fp16 *A, at_fp16 *B, at_fp16 *C, int *DB) {
+  constexpr uint BM = 64;
+  constexpr uint BN = 64;
+  constexpr uint BK = 16;
+  constexpr uint TM = 4;
+  constexpr uint TN = 4;
+  dim3 gridDim((N + BN - 1) / BN, (M + BM - 1) / BM);
+  dim3 blockDim((BM * BN) / (TM * TN));
+  gemm_vectorize<BM, BN, BK, TM, TN><<<gridDim, blockDim>>>(
+      M, N, K, reinterpret_cast<fp16 *>(A),
+      reinterpret_cast<fp16 *>(B), reinterpret_cast<fp16 *>(C));
+}
