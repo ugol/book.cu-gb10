@@ -8,19 +8,19 @@ import torch
 import matplotlib.pyplot as plt
 import numpy as np
 
-os.environ['TORCH_CUDA_ARCH_LIST'] = '9.0a'
+os.environ.setdefault('TORCH_CUDA_ARCH_LIST', '12.1')  # GB10; user can override
 
 from torch.utils.cpp_extension import load
 
 print("=" * 80)
-print("Progressive Hopper kernels – kernel-only timing (raw entry points)")
+print("Progressive GEMM K0–K6 kernels – kernel-only timing (raw entry points)")
 print("=" * 80)
 
 print("\n[1/3] Compiling extension...")
 kernels = load(
     name='gemm_kernels_raw_bench',
     sources=['wrapper.cpp', 'kernels/all_kernels.cu'],
-    extra_cuda_cflags=['-std=c++20', '-gencode=arch=compute_86,code=sm_86', '-O3'],
+    extra_cuda_cflags=['-std=c++20', '-O3'],
     extra_ldflags=['-lcublas', '-lcuda'],
     verbose=False,
 )
@@ -113,7 +113,7 @@ print("\n" + "=" * 80)
 print("Generating performance visualization...")
 
 fig, ax = plt.subplots(1, 1, figsize=(16, 8))
-fig.suptitle(f'Hopper GEMM Kernels Throughput (M=N=K={M})', fontsize=20, fontweight='bold')
+fig.suptitle(f'GEMM K0–K6 Kernels Throughput (M=N=K={M})', fontsize=20, fontweight='bold')
 
 colors = {
     'kernel_0_raw': 'black',
