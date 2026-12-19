@@ -266,7 +266,7 @@ class CustomLinear(nn.Module):
 
         if x.dim() == 2:
             x_contiguous = x.contiguous()
-            weight_t_contiguous = self.weight.t()
+            weight_t_contiguous = self.weight.t().contiguous()
             out = self.matmul(x_contiguous, weight_t_contiguous)
 
             if self.bias is not None:
@@ -276,7 +276,7 @@ class CustomLinear(nn.Module):
             x_reshaped = x.contiguous().view(-1, x.size(-1))  
 
             x_reshaped_contiguous = x_reshaped.contiguous()
-            weight_t_contiguous = self.weight.t()
+            weight_t_contiguous = self.weight.t().contiguous()
 
             out = self.matmul(x_reshaped_contiguous, weight_t_contiguous)
 
@@ -373,7 +373,7 @@ class CustomTransformer(nn.Module):
         self.position_embedding = Embedding(block_size, n_embd)
         self.blocks = nn.ModuleList([CustomBlock(n_embd, n_head) for _ in range(n_layer)])
         self.ln_f = LayerNorm(n_embd)
-        self.lm_head = CustomLinear(n_embd, vocab_size, bias=False)
+        self.lm_head = CustomLinear(n_embd, vocab_size, bias=True)
         self.add = Add()
 
         self.apply(self._init_weights)
