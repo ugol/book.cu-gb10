@@ -98,7 +98,7 @@ class LayerNormFunction(Function):
 
         # Call CUDA kernel for backward pass
         import custom_training_extension as cte
-        cte.layernorm_bwd(grad_out, x, gamma, mean, var, grad_x, grad_gamma, grad_beta, eps)
+        cte.layernorm_bwd(grad_out.contiguous(), x, gamma, mean, var, grad_x, grad_gamma, grad_beta, eps)
 
         return grad_x, grad_gamma, grad_beta, None
 
