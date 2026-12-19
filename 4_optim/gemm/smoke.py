@@ -1,4 +1,4 @@
-"""Correctness-first smoke test for FP16 GEMM K0–K7 on DGX Spark.
+"""Correctness-first smoke test for FP16 GEMM K0–K8 on DGX Spark.
 
 From repository root:
     cd 4_optim/gemm
@@ -28,7 +28,7 @@ def main():
     device = torch.cuda.get_device_properties(0)
     print(f"GPU: {device.name}, SM{device.major}{device.minor}")
     here = Path(__file__).resolve().parent
-    print("Compiling GEMM K0–K6 for", os.environ["TORCH_CUDA_ARCH_LIST"])
+    print("Compiling GEMM K0–K8 for", os.environ["TORCH_CUDA_ARCH_LIST"])
     ext = load(
         name="gemm_kernels_gb10_smoke",
         sources=[str(here / "wrapper.cpp"), str(here / "kernels" / "all_kernels.cu")],
@@ -49,7 +49,7 @@ def main():
         b = (torch.randint(0, 3, (n, n), device="cuda", dtype=torch.int32) - 1).to(torch.float16) / 8
         expected = a @ b
         print(f"\nGEMM: M=N=K={n}")
-        for kernel in range(8):
+        for kernel in range(9):
             fn = getattr(ext, f"kernel_{kernel}")
             try:
                 result = fn(a, b)

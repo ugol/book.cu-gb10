@@ -12,6 +12,7 @@ void runKernel4(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C, int 
 void runKernel5(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C, int *DB);
 void runKernel6(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C, int *DB);
 void runKernel7(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C, int *DB);
+void runKernel8(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C, int *DB);
 
 void validate_inputs(torch::Tensor A, torch::Tensor B) {
     TORCH_CHECK(A.is_cuda(), "A must be a CUDA tensor");
@@ -161,6 +162,23 @@ void kernel_7_raw(int M, int N, int K, uint64_t A_ptr, uint64_t B_ptr,
                reinterpret_cast<at::Half *>(C_ptr), nullptr);
 }
 
+torch::Tensor kernel_8(torch::Tensor A, torch::Tensor B) {
+    validate_inputs(A, B);
+    int M = A.size(0), K = A.size(1), N = B.size(1);
+    TORCH_CHECK(B.size(0) == K, "Incompatible matrix dimensions");
+    auto C = torch::empty({M, N}, torch::dtype(torch::kFloat16).device(A.device()));
+    runKernel8(M, N, K, A.data_ptr<at::Half>(), B.data_ptr<at::Half>(),
+               C.data_ptr<at::Half>(), nullptr);
+    return C;
+}
+
+void kernel_8_raw(int M, int N, int K, uint64_t A_ptr, uint64_t B_ptr,
+                  uint64_t C_ptr) {
+    runKernel8(M, N, K, reinterpret_cast<at::Half *>(A_ptr),
+               reinterpret_cast<at::Half *>(B_ptr),
+               reinterpret_cast<at::Half *>(C_ptr), nullptr);
+}
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("kernel_0", &kernel_0, "cuBLAS GEMM (BF16)");
     m.def("kernel_1", &kernel_1, "Naive GEMM");
@@ -170,6 +188,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("kernel_5", &kernel_5, "2D Blocktiling");
     m.def("kernel_6", &kernel_6, "Vectorized Memory Access");
     m.def("kernel_7", &kernel_7, "Vectorized 64x64 small-tile experiment");
+    m.def("kernel_8", &kernel_8, "Vectorized 32x64 small-tile experiment");
     m.def("kernel_0_raw", &kernel_0_raw, "cuBLAS raw pointer entry point");
     m.def("kernel_1_raw", &kernel_1_raw, "Naive raw pointer entry point");
     m.def("kernel_2_raw", &kernel_2_raw, "GMEM Coalescing raw pointer entry point");
@@ -178,4 +197,5 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("kernel_5_raw", &kernel_5_raw, "2D Blocktiling raw pointer entry point");
     m.def("kernel_6_raw", &kernel_6_raw, "Vectorized Memory Access raw pointer entry point");
     m.def("kernel_7_raw", &kernel_7_raw, "Vectorized 64x64 raw pointer entry point");
+    m.def("kernel_8_raw", &kernel_8_raw, "Vectorized 32x64 raw pointer entry point");
 }

@@ -109,3 +109,19 @@ void runKernel7(int M, int N, int K, at_fp16 *A, at_fp16 *B, at_fp16 *C, int *DB
       M, N, K, reinterpret_cast<fp16 *>(A),
       reinterpret_cast<fp16 *>(B), reinterpret_cast<fp16 *>(C));
 }
+
+// Experimental K8: 32x64 output tile, 16-deep K tile, 4x4 accumulators.
+// Maintains the K6/K7 vectorized device implementation. At 512^3 it
+// launches 128 blocks (vs K7's 64 and K6's 16) with 128 threads/block.
+void runKernel8(int M, int N, int K, at_fp16 *A, at_fp16 *B, at_fp16 *C, int *DB) {
+  constexpr uint BM = 32;
+  constexpr uint BN = 64;
+  constexpr uint BK = 16;
+  constexpr uint TM = 4;
+  constexpr uint TN = 4;
+  dim3 gridDim((N + BN - 1) / BN, (M + BM - 1) / BM);
+  dim3 blockDim((BM * BN) / (TM * TN));
+  gemm_vectorize<BM, BN, BK, TM, TN><<<gridDim, blockDim>>>(
+      M, N, K, reinterpret_cast<fp16 *>(A),
+      reinterpret_cast<fp16 *>(B), reinterpret_cast<fp16 *>(C));
+}
