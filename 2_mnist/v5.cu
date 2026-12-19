@@ -88,7 +88,11 @@ typedef struct {
 void load_data(const char *filename, float *data, int size) {
     FILE *f = fopen(filename, "rb");
     if (!f) { perror("fopen data"); exit(EXIT_FAILURE); }
-    fread(data, sizeof(float), size, f);
+    if (fread(data, sizeof(float), (size_t)size, f) != (size_t)size) {
+        fprintf(stderr, "Failed to read %d floats from %s\n", size, filename);
+        fclose(f);
+        exit(EXIT_FAILURE);
+    }
     fclose(f);
 }
 
@@ -101,7 +105,11 @@ void load_data(const char *filename, float *data, int size) {
 void load_labels(const char *filename, int *labels, int size) {
     FILE *f = fopen(filename, "rb");
     if (!f) { perror("fopen labels"); exit(EXIT_FAILURE); }
-    fread(labels, sizeof(int), size, f);
+    if (fread(labels, sizeof(int), (size_t)size, f) != (size_t)size) {
+        fprintf(stderr, "Failed to read %d labels from %s\n", size, filename);
+        fclose(f);
+        exit(EXIT_FAILURE);
+    }
     fclose(f);
 }
 
