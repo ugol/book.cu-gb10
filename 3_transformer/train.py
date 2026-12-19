@@ -373,7 +373,7 @@ class CustomTransformer(nn.Module):
         self.position_embedding = Embedding(block_size, n_embd)
         self.blocks = nn.ModuleList([CustomBlock(n_embd, n_head) for _ in range(n_layer)])
         self.ln_f = LayerNorm(n_embd)
-        self.lm_head = CustomLinear(n_embd, vocab_size, bias=False)
+        self.lm_head = CustomLinear(n_embd, vocab_size, bias=True)
         self.add = Add()
 
         self.apply(self._init_weights)
