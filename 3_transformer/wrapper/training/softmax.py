@@ -89,7 +89,7 @@ class SoftmaxFunction(Function):
         grad_x = torch.empty_like(x)
         
         # Call CUDA kernel for backward pass
-        cte.softmax_bwd(grad_out, out, grad_x)
+        cte.softmax_bwd(grad_out.contiguous(), out, grad_x)
 
         return grad_x
 
