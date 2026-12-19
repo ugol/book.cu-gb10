@@ -87,7 +87,8 @@ class MatMulFunction(Function):
 
         # Call CUDA kernels for backward pass
         import custom_training_extension as cte
-        cte.matmul_bwd(A, B, grad_C, grad_A, grad_B)
+        # Raw-pointer CUDA kernels assume a packed row-major upstream gradient.
+        cte.matmul_bwd(A, B, grad_C.contiguous(), grad_A, grad_B)
 
         return grad_A, grad_B
 
