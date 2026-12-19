@@ -24,6 +24,10 @@ Each operation has its own directory with a consistent structure:
 - **topK** - Top-K selection (4 kernels)
 - **gemm/hopper** - Hopper GEMM (BF16, 13 kernels, requires H100)
 
+## DGX Spark / GB10 (SM121)
+
+For this chapter's GB10-specific toolchain setup, sequential validation steps and GEMM caveats, see [GB10.md](GB10.md). Kernel compilation and performance have **not** yet been verified on GB10.
+
 ## Running Benchmarks
 
 Each `main.py` script:

@@ -20,8 +20,9 @@ def load_kernels():
             os.path.join(current_dir, 'kernels/3_coalesced_warpblock.cu'),
             os.path.join(current_dir, 'kernels/4_vectorized.cu'),
         ],
-        extra_cuda_cflags=['-O3', '--use_fast_math', '-std=c++17'],
-        extra_cflags=['-O3', '-std=c++17'],
+        extra_cuda_cflags=['-O3', '--use_fast_math', '-std=c++20'],
+        extra_cflags=['-O3', '-std=c++20'],
+        extra_ldflags=['-lcublas'],
         verbose=False
     )
     return gemv_cuda
