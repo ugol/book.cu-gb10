@@ -21,7 +21,7 @@ from pathlib import Path
 import torch
 from torch.utils.cpp_extension import load
 
-ALL_KERNELS = (0, 3, 4, 5, 6, 7, 8)
+ALL_KERNELS = (0, 3, 4, 5, 6, 7, 8, 9, 10)
 
 
 def extension():
@@ -56,8 +56,8 @@ def measure(fn, args, warmup, iters, repeats):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", type=int, default=512, choices=(512, 1024))
-    parser.add_argument("--kernel", type=int, choices=range(9),
-                        help="Profile or benchmark one K0–K8 instead of default K0,K3–K8")
+    parser.add_argument("--kernel", type=int, choices=range(11),
+                        help="Profile or benchmark one K0–K10 instead of default K0,K3–K10")
     parser.add_argument("--ncu-target", action="store_true",
                         help="One isolated CUDA launch enclosed in NVTX; no timing loops")
     parser.add_argument("--iters", type=int, default=10)

@@ -125,3 +125,30 @@ void runKernel8(int M, int N, int K, at_fp16 *A, at_fp16 *B, at_fp16 *C, int *DB
       M, N, K, reinterpret_cast<fp16 *>(A),
       reinterpret_cast<fp16 *>(B), reinterpret_cast<fp16 *>(C));
 }
+
+// K9/K10: controlled BK sweep against K7 (BM=BN=64, TM=TN=4).
+// Keep output tile, per-thread work, and block size unchanged;
+// vary only K tile depth to measure shared-memory load/sync tradeoffs.
+template <uint BK>
+void runKernelBkSweep(int M, int N, int K, at_fp16 *A, at_fp16 *B,
+                      at_fp16 *C) {
+  constexpr uint BM = 64;
+  constexpr uint BN = 64;
+  constexpr uint TM = 4;
+  constexpr uint TN = 4;
+  dim3 gridDim((N + BN - 1) / BN, (M + BM - 1) / BM);
+  dim3 blockDim((BM * BN) / (TM * TN));
+  gemm_vectorize<BM, BN, BK, TM, TN><<<gridDim, blockDim>>>(
+      M, N, K, reinterpret_cast<fp16 *>(A),
+      reinterpret_cast<fp16 *>(B), reinterpret_cast<fp16 *>(C));
+}
+
+void runKernel9(int M, int N, int K, at_fp16 *A, at_fp16 *B,
+                at_fp16 *C, int *DB) {
+  runKernelBkSweep<8>(M, N, K, A, B, C);
+}
+
+void runKernel10(int M, int N, int K, at_fp16 *A, at_fp16 *B,
+                 at_fp16 *C, int *DB) {
+  runKernelBkSweep<32>(M, N, K, A, B, C);
+}
