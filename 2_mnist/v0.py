@@ -58,9 +58,9 @@ def main():
         raise ValueError("MNIST labels must be digits 0-9")
 
     # Preserve the float32 normalized images and int32 labels expected by v1-v5.
-    train.reshape(60000, 784).astype(np.float32).__truediv__(255.0).tofile(DATA / "X_train.bin")
+    (train.reshape(60000, 784).astype(np.float32) / np.float32(255.0)).tofile(DATA / "X_train.bin")
     y_train.astype(np.int32).tofile(DATA / "y_train.bin")
-    test.reshape(10000, 784).astype(np.float32).__truediv__(255.0).tofile(DATA / "X_test.bin")
+    (test.reshape(10000, 784).astype(np.float32) / np.float32(255.0)).tofile(DATA / "X_test.bin")
     y_test.astype(np.int32).tofile(DATA / "y_test.bin")
 
     (DATA / "metadata.txt").write_text(
