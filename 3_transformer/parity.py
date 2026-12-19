@@ -106,7 +106,14 @@ def main():
         if name not in ref_modules or counterpart not in custom_modules:
             raise RuntimeError(f"Missing comparison module: {name} -> {counterpart}")
         handles.append(ref_modules[name].register_forward_hook(record(ref_outputs, name)))
-        handles.append(custom_modules[counterpart].register_forward_hook(record(custom_outputs, name)))
+        if name == "position_embedding_table":
+            # Custom code calls positional embedding with indices shaped [1,T];
+            # baseline uses [T]. Both broadcast identically after unsqueeze.
+            def position_hook(_module, _inputs, output):
+                custom_outputs[name] = output.detach().squeeze(0).clone()
+            handles.append(custom_modules[counterpart].register_forward_hook(position_hook))
+        else:
+            handles.append(custom_modules[counterpart].register_forward_hook(record(custom_outputs, name)))
 
     torch.manual_seed(1337)
     x = torch.randint(0, vocab_size, (BATCH, SEQUENCE), device="cuda")
