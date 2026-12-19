@@ -10,8 +10,8 @@ device code directly.
 | File | Description |
 |------|-------------|
 | `v0.py` | Data preprocessing: downloads MNIST IDX files without torchvision and writes `data/*.bin` |
-| `v1.py` | NumPy reference implementation |
-| `v2.py` | PyTorch implementation |
+| `v1.py` | PyTorch CUDA reference implementation |
+| `v2.py` | NumPy CPU implementation |
 | `v3.c` | Single-threaded C implementation |
 | `v4.cu` | Custom CUDA kernels |
 | `v5.cu` | CUDA with cuBLAS for the matrix multiplications |
@@ -31,7 +31,7 @@ once with the preprocessing script:
 python v0.py
 ```
 
-This downloads MNIST via torchvision and writes `X_train.bin`, `y_train.bin`,
+This downloads MNIST IDX files without torchvision and writes `X_train.bin`, `y_train.bin`,
 `X_test.bin`, and `y_test.bin` into `data/`.
 
 ## Step 2: Build and run
@@ -53,8 +53,8 @@ nvcc -O3 v5.cu -o mnist_cublas -lcublas
 The Python versions run directly:
 
 ```bash
-python v1.py   # NumPy
-python v2.py   # PyTorch
+python v1.py   # PyTorch CUDA
+python v2.py   # NumPy CPU
 ```
 
 ## Hyperparameters
@@ -71,3 +71,7 @@ Defined at the top of `v3.c`/`v4.cu`/`v5.cu` and matching the book:
 #define TRAIN_SIZE 10000
 #define TEST_SIZE 10000
 ```
+
+## GB10 validation
+
+On 2026-12-19, the PyTorch CUDA program `v1.py` completed all 10 epochs on DGX Spark / GB10, reaching training loss 0.0285 from 0.4070 in 12.7 seconds (user-reported). This is an end-to-end time, not a pure GPU kernel benchmark. The remaining Chapter 4 programs are pending.
