@@ -9,7 +9,7 @@ device code directly.
 
 | File | Description |
 |------|-------------|
-| `v0.py` | Data preprocessing: downloads MNIST and writes `data/*.bin` |
+| `v0.py` | Data preprocessing: downloads MNIST IDX files without torchvision and writes `data/*.bin` |
 | `v1.py` | NumPy reference implementation |
 | `v2.py` | PyTorch implementation |
 | `v3.c` | Single-threaded C implementation |
@@ -20,7 +20,7 @@ device code directly.
 
 - NVIDIA GPU with CUDA support (for `v4`/`v5`)
 - CUDA Toolkit and a C/C++ compiler
-- Python with `torch` and `torchvision` (for the data prep and Python versions)
+- Python with `numpy` for data preparation; `torch` for the PyTorch example (`v1.py`)
 
 ## Step 1: Prepare the data
 
