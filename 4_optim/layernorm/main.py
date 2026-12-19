@@ -18,8 +18,8 @@ def load_kernels():
             os.path.join(current_dir, 'kernels/1_parallel.cu'),
             os.path.join(current_dir, 'kernels/2_warp.cu'),
         ],
-        extra_cuda_cflags=['-O3', '--use_fast_math', '-std=c++17'],
-        extra_cflags=['-O3', '-std=c++17'],
+        extra_cuda_cflags=['-O3', '--use_fast_math', '-std=c++20'],
+        extra_cflags=['-O3', '-std=c++20'],
         verbose=False
     )
     return layernorm_cuda
