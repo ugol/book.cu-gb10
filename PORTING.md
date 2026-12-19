@@ -14,7 +14,7 @@ cd book.cu-gb10
 bash gb10/check-environment.sh
 make -C gb10 info
 make -C 0_vecadd NVCC_FLAGS='-O2 -arch=sm_121' run
-make -C 1_naive NVCC_FLAGS='-O2 -arch=sm_121 -I.' run
+make -C 1_naive run
 ```
 
 For Python extensions, use a CUDA-enabled AArch64 PyTorch build that recognizes the GPU. An installed `nvcc` does not guarantee that the Python environment has a working CUDA PyTorch build. Run `nvidia-smi`, `nvcc --version` and `python3 -c 'import torch; print(torch.cuda.get_device_capability())'` before comparing measurements.
@@ -48,3 +48,7 @@ See the book's appendix B and the original source READMEs for example-specific c
 - Introduce SM121-specific Tensor Core implementations with correctness baselines.
 - Adapt Flash Attention and quantization.
 - Document unavailable multi-GPU demonstrations and CUTLASS alternatives.
+
+## Chapter 3 executable location
+
+The eight Chapter 3 executables now live in `1_naive/bin/`, avoiding conflicts with the source folders `transpose/`, `gemm/`, `softmax/`, etc. Run `make -C 1_naive run`, `make -C 1_naive run_gemm` or execute `./1_naive/bin/gemm` directly.

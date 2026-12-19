@@ -47,7 +47,7 @@ naive/
 ### Build All Examples
 
 ```bash
-cd naive
+cd 1_naive
 make all
 ```
 
@@ -61,14 +61,14 @@ make run
 
 ```bash
 # Build specific operation
-make vector_add
-./vector_add
+make bin/vector_add
+./bin/vector_add
 
 # Or use run targets
 make run_gemm
 ```
 
-## Understanding the "Naive" Approach
+**DGX Spark note:** The Makefile builds into `bin/`, because names like `transpose`, `gemm` and `softmax` are already used by source directories. Use `make run` or `make run_gemm` to build and execute.\n\n## Understanding the "Naive" Approach
 
 ### CPU-First Development
 

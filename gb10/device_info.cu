@@ -25,7 +25,12 @@ int main() {
         std::printf("  Warp size: %d\n", p.warpSize);
         std::printf("  Threads per block: %d\n", p.maxThreadsPerBlock);
         std::printf("  Shared memory per block: %zu bytes\n", p.sharedMemPerBlock);
-        std::printf("  Memory clock (kHz): %d\n", p.memoryClockRate);
+        int memoryClockKHz = 0;
+        cudaError_t clockStatus = cudaDeviceGetAttribute(&memoryClockKHz, cudaDevAttrMemoryClockRate, id);
+        if (clockStatus == cudaSuccess)
+            std::printf("  Memory clock (kHz): %d\n", memoryClockKHz);
+        else
+            std::printf("  Memory clock: unavailable (%s)\n", cudaGetErrorString(clockStatus));
         int managed=0, concurrent=0, pageable=0, hosttables=0;
         check(cudaDeviceGetAttribute(&managed, cudaDevAttrManagedMemory, id), "managed memory attribute");
         check(cudaDeviceGetAttribute(&concurrent, cudaDevAttrConcurrentManagedAccess, id), "concurrent managed attribute");
