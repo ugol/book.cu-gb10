@@ -7,7 +7,7 @@
 | `0_vecadd` | Chapter 2 — basics | Compile with `sm_121` and check numerical output | **GB10: passed (3 examples, user report 2026-12-19)** |
 | `1_naive` | Chapter 3 — primitives | Build to `bin/` to avoid executable/source-directory collisions; validate all examples | **GB10: passed (8 examples, user report 2026-12-19)** |
 | `2_mnist` | Chapter 4 — training | CUDA-enabled ARM64 PyTorch; run all levels | unverified |
-| `3_transformer` | Chapter 5 — inference | Rebuild extensions for `sm_121`; compare outputs | GB10 setup/checks added; extension build and runtime **unverified** |
+| `3_transformer` | Chapter 5 — inference | Rebuild extensions for `sm_121`; compare outputs | **Both extensions compile; 2-token dense+MoE inference executes; dense output matches. Training pending.** |
 | `4_optim` | Chapter 6 — optimization | Preserve all kernel stages; benchmark on GB10 | unverified |
 | `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS/WMMA | Preserve baselines, build SM121-specific targets | unverified |
 | `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Keep originals for study; implement equivalent supported SM121 kernels separately | incompatible as-is |
