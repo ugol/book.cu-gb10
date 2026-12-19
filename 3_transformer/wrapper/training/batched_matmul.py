@@ -88,7 +88,9 @@ class BatchedMatMulFunction(Function):
 
         # Call CUDA kernel for backward pass
         import custom_training_extension as cte
-        cte.batched_matmul_bwd(A, B, grad_C, grad_A, grad_B)
+        # Head output slices from torch.cat have non-contiguous strides.
+        # The CUDA backward kernels index grad_C as packed row-major memory.
+        cte.batched_matmul_bwd(A, B, grad_C.contiguous(), grad_A, grad_B)
 
         return grad_A, grad_B
 
