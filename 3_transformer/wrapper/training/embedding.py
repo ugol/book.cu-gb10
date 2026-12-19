@@ -92,7 +92,7 @@ class EmbeddingFunction(Function):
         # Call CUDA kernel for backward pass
         # Uses atomic operations to accumulate gradients
         import custom_training_extension as cte
-        cte.embedding_bwd(grad_out, indices_int32, grad_weight)
+        cte.embedding_bwd(grad_out.contiguous(), indices_int32, grad_weight)
 
         return grad_weight, None
 
