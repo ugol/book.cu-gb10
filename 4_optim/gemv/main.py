@@ -22,6 +22,7 @@ def load_kernels():
         ],
         extra_cuda_cflags=['-O3', '--use_fast_math', '-std=c++20'],
         extra_cflags=['-O3', '-std=c++20'],
+        extra_ldflags=['-lcublas'],
         verbose=False
     )
     return gemv_cuda
