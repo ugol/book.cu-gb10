@@ -22,6 +22,20 @@ device code directly.
 - CUDA Toolkit and a C/C++ compiler
 - Python with `torch` and `torchvision` (for the data prep and Python versions)
 
+## DGX Spark / GB10 setup
+
+From the repository root, activate the existing Python virtual environment and install the dependencies needed by the examples:
+
+```bash
+source pyenv/bin/activate
+python -m pip install numpy matplotlib torchvision
+python -c 'import numpy, torch, torchvision; print(numpy.__version__, torch.__version__, torchvision.__version__); print(torch.cuda.get_device_capability())'
+```
+
+**Important:** use a `torchvision` wheel compatible with the installed PyTorch wheel, CUDA/ARM64 platform, and Python version. The package manager might propose replacing the working custom GB10 PyTorch build; inspect the proposed install transaction before accepting. A version match is not guaranteed simply by running `pip install torchvision`.
+
+The dataset preparation step below downloads MNIST and needs network access. The Python and CUDA training examples have not yet been validated on GB10.
+
 ## Step 1: Prepare the data
 
 The C and CUDA versions read the dataset from `data/*.bin`. Generate those files
