@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | `0_vecadd` | Chapter 2 — basics | Compile with `sm_121` and check numerical output | **GB10: passed (3 examples, user report 2026-12-19)** |
 | `1_naive` | Chapter 3 — primitives | Build to `bin/` to avoid executable/source-directory collisions; validate all examples | **GB10: passed (8 examples, user report 2026-12-19)** |
-| `2_mnist` | Chapter 4 — training | CUDA-enabled ARM64 PyTorch; run all levels | unverified |
+| `2_mnist` | Chapter 4 — training | CUDA-enabled ARM64 PyTorch; run all levels | **v0 dataset prepared; v1 PyTorch CUDA training passed (2026-12-19); v2–v5 pending** |
 | `3_transformer` | Chapter 5 — inference | Rebuild extensions for `sm_121`; compare outputs | unverified |
 | `4_optim` | Chapter 6 — optimization | Preserve all kernel stages; benchmark on GB10 | unverified |
 | `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS/WMMA | Preserve baselines, build SM121-specific targets | unverified |
@@ -43,3 +43,10 @@
 ## Measurement caveat
 
 GPU durations printed as `0 ms` in the chapter examples are a limitation of coarse timing/display precision, **not** evidence of zero execution time. For performance experiments use CUDA events, sufficient iterations and report milliseconds/microseconds with meaningful resolution. The chapter 2 3D example explicitly does not measure asynchronous GPU time.
+
+## Chapter 4 / MNIST (reported 2026-12-19)
+
+- Dataset preparation succeeded using the torchvision-free downloader (`v0.py`), inferred from the successful `v1.py` execution reading binary MNIST files.
+- `v1.py`: CUDA-enabled PyTorch training ran 10 epochs; loss from 0.4070 to 0.0285; reported total training time 12.7 s.
+- `v1.py` wall-clock step timings: data 0.099 s, forward 1.145 s, loss 0.552 s, backward 9.208 s, updates 1.613 s. These use host wall-clock timers and are **not synchronized CUDA kernel timings**.
+- `v2.py` (NumPy CPU), `v3.c`, `v4.cu`, and `v5.cu` have not yet been validated.
