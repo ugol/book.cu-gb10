@@ -21,7 +21,7 @@ from pathlib import Path
 import torch
 from torch.utils.cpp_extension import load
 
-ALL_KERNELS = (0, 3, 4, 5, 6, 7, 8, 9, 10, 11)
+ALL_KERNELS = (0, 10, 11, 12, 13)
 
 
 def extension():
@@ -56,8 +56,8 @@ def measure(fn, args, warmup, iters, repeats):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", type=int, default=512, choices=(512, 1024))
-    parser.add_argument("--kernel", type=int, choices=range(12),
-                        help="Profile or benchmark one K0–K11 instead of default K0,K3–K11")
+    parser.add_argument("--kernel", type=int, choices=range(14),
+                        help="Profile or benchmark one K0–K13 (default K0,K10–K13)")
     parser.add_argument("--ncu-target", action="store_true",
                         help="One isolated CUDA launch enclosed in NVTX; no timing loops")
     parser.add_argument("--iters", type=int, default=10)
@@ -107,6 +107,13 @@ def main():
         # relative RMSE guard only to catch major execution/layout failures.
         if rel_rmse > 0.1:
             print(f"K{i}: FAIL, relative RMSE exceeds gross 10% guard")
+            return 1
+        # FP32-accumulating implementations must satisfy a tighter
+        # elementwise check than the FP16-accumulating baselines.
+        if i in (12, 13) and not torch.allclose(
+            out.float(), ref, atol=0.005, rtol=0.005
+        ):
+            print(f"K{i}: FAIL, FP32 accumulator precision check")
             return 1
 
         if args.ncu_target:
