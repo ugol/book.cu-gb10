@@ -36,9 +36,25 @@ GB10 FP32 WMMA K8 replacement, original FP16 WMMA K8, and new
 cooperative FP32 WMMA K9 analogue. `--kernel 9-gb10` isolates the
 last path; the original Hopper K9–K12 are still excluded.
 
-**Status:** source changes only. New K9 analogue has not yet been
-compiled or numerically validated on the Spark; do not treat this
-as successful porting of Hopper WGMMA.
+**Status:** the GB10-specific K9 WMMA analogue successfully compiled,
+ran, and passed numerical checks at 256³ and 512³ on actual GB10 SM121.
+This does **not** make the original Hopper WGMMA kernel compatible.
+
+### Measured K9 results on GB10 (2026-12-20)
+
+| Shape | K7 original cuBLAS | K8 GB10 FP32 WMMA | K8 original FP16 WMMA | K9 cooperative FP32 WMMA |
+| --- | ---: | ---: | ---: | ---: |
+| 256³ | 7.648 TFLOPS | 5.390 TFLOPS | 1.617 TFLOPS | 1.769 TFLOPS |
+| 512³ | 43.896 TFLOPS | 10.881 TFLOPS | 6.953 TFLOPS | 6.225 TFLOPS |
+
+**8/8 checks passed** across four implementations and two sizes.
+K9's FP32-reference relative RMSE was **0.000207286** at 256³
+and **0.0002071334** at 512³. K9's 512³ median was **43.12 µs**,
+compared with **24.67 µs** for the GB10 WMMA replacement (1.75×
+slower). Despite greater operand reuse within a CTA, the four-warp
+shared-memory approach is not faster at these tested sizes. The
+precise bottleneck is unconfirmed without further Nsight profiling.
+The original WGMMA K9–K12 remain architecture-incompatible as-is.
 
 ---
 
