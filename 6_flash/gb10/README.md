@@ -105,3 +105,37 @@ the given data, **not race freedom, wider head dimensions, backward
 support, masks, or general performance**. In particular, the
 original FA kernel's shared WMMA fragments require an independent
 race check. The original source files have not been modified.
+
+## Chapter 8 original kernels: larger sequence validation (2026-12-20)
+
+The user ran the unchanged Chapter 8 naive and Flash Attention WMMA
+kernels at sequence lengths N=128, 256, 512 with B=1, H=1, D=64 on
+NVIDIA GB10 (SM121). Both passed the FP32-reference elementwise
+checks at all three sizes: **6/6 PASS**.
+
+| N | Original naive FP32 median | Original FA WMMA median | FA relative RMSE | Naive / FA speed ratio |
+| --- | ---: | ---: | ---: | ---: |
+| 128 | 0.07094 ms | 0.26703 ms | 0.0002198994 | 3.76× naive faster |
+| 256 | 0.21869 ms | 1.02309 ms | 0.0002645779 | 4.68× naive faster |
+| 512 | 0.64400 ms | 4.02967 ms | 0.0002469402 | 6.26× naive faster |
+
+Naive relative RMSE: 2.578447e-07 (N=128), 4.011056e-07
+(N=256) and 5.392053e-07 (N=512). Original FA was numerically
+within its defined FP16 WMMA tolerance, but slower at every
+single-head size in this experiment.
+
+As N grows fourfold from 128 to 512, original FA time grows
+~15.1×, close to the quadratic attention arithmetic cost.
+The implementation loops over all query rows within one CTA
+per batch/head, leaving limited CTA-level parallelism for
+B=H=1; this is a plausible contributor but **not a profiled
+bottleneck diagnosis**.
+
+All timings include original wrapper overhead such as tensor
+allocations and FP32-to-FP16 conversion, and are not isolated
+device-kernel timings. Original WMMA shared-memory race freedom
+has **not** been established by these checks.
+
+**Next suggested experiment:** preserve original files; add a
+separate GB10 Flash Attention implementation with independently
+scheduled query-tile CTAs and validate outputs first.
