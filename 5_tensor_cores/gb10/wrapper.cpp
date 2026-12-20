@@ -1,0 +1,31 @@
+// GB10 Chapter 7 raw-pointer JIT entry points.
+#include <torch/extension.h>
+#include <cstdint>
+
+void gb10_ch7_cublas(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C);
+void gb10_ch7_wmma(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C);
+
+static void check_dims(int M, int N, int K) {
+  TORCH_CHECK(M > 0 && N > 0 && K > 0, "positive GEMM dimensions required");
+  TORCH_CHECK(M % 16 == 0 && N % 16 == 0 && K % 16 == 0,
+              "GB10 WMMA runner requires dimensions divisible by 16");
+}
+
+void kernel_7_raw(int M, int N, int K,
+                  uint64_t A, uint64_t B, uint64_t C) {
+  check_dims(M, N, K);
+  gb10_ch7_cublas(M, N, K, reinterpret_cast<at::Half *>(A),
+                  reinterpret_cast<at::Half *>(B), reinterpret_cast<at::Half *>(C));
+}
+
+void kernel_8_raw(int M, int N, int K,
+                  uint64_t A, uint64_t B, uint64_t C) {
+  check_dims(M, N, K);
+  gb10_ch7_wmma(M, N, K, reinterpret_cast<at::Half *>(A),
+                reinterpret_cast<at::Half *>(B), reinterpret_cast<at::Half *>(C));
+}
+
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+  m.def("kernel_7_raw", &kernel_7_raw, "Chapter 7 cuBLAS FP32-accumulated GEMM");
+  m.def("kernel_8_raw", &kernel_8_raw, "GB10 WMMA FP32-accumulated replacement");
+}
