@@ -1,9 +1,9 @@
-"""GB10 Chapter 7: K7 cuBLAS, K8 WMMA versions, K9/K10 cooperative GB10 analogues.
+"""GB10 Chapter 7: K7 cuBLAS, K8 WMMA versions, K9/K10/K11 cooperative GB10 analogues.
 
 Run from repository root:
   python 5_tensor_cores/gb10/run.py --size 256
   python 5_tensor_cores/gb10/run.py --size 512 --iters 20
-  python 5_tensor_cores/gb10/run.py --size 1024 --kernel 10-gb10
+  python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-gb10
 
 Original Hopper K9-K12 WGMMA are deliberately NOT compiled by this runner.
 """
@@ -22,7 +22,7 @@ from torch.utils.cpp_extension import load
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", type=int, default=256)
-    parser.add_argument("--kernel", choices=("all", "7", "8", "8-original", "9-gb10", "10-gb10"),
+    parser.add_argument("--kernel", choices=("all", "7", "8", "8-original", "9-gb10", "10-gb10", "11-gb10"),
                         default="all", help="Select one implementation or compare all")
     parser.add_argument("--iters", type=int, default=20)
     parser.add_argument("--repeats", type=int, default=5)
@@ -63,14 +63,19 @@ def main():
          "kernel_9_gb10_raw", True),
         (10, "GB10 larger-tile cooperative WMMA analogue (not WGMMA)",
          "kernel_10_gb10_raw", True),
+        (11, "GB10 double-buffered cp.async WMMA analogue (not WGMMA/TMA)",
+         "kernel_11_gb10_raw", True),
     ]
     selectors = {"7": "kernel_7_raw", "8": "kernel_8_raw",
                  "8-original": "kernel_8_original_raw",
                  "9-gb10": "kernel_9_gb10_raw",
-                 "10-gb10": "kernel_10_gb10_raw"}
+                 "10-gb10": "kernel_10_gb10_raw",
+                 "11-gb10": "kernel_11_gb10_raw"}
     if args.kernel != "all":
         implementations = [item for item in implementations
                            if item[2] == selectors[args.kernel]]
+    if n % 32 and any(item[0] == 11 for item in implementations):
+        parser.error("K11 cp.async requires --size divisible by 32")
     passed = 0
     for kernel, name, fn_name, fp32_accum in implementations:
         fn = getattr(ext, fn_name)

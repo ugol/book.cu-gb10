@@ -8,6 +8,7 @@
 #include "../kernels/8_wmma.cuh"
 #include "k9_cooperative_wmma.cuh"
 #include "k10_larger_wmma.cuh"
+#include "k11_async_wmma.cuh"
 #include "../../4_optim/gemm/kernels/13_wmma_fp32.cuh"
 
 void gb10_ch7_cublas(int M, int N, int K,
@@ -65,6 +66,20 @@ void gb10_ch7_k10_larger(int M, int N, int K,
               "GB10 K10 requires M multiple of 64, N multiple of 128, K multiple of 16");
   dim3 grid(N / 128, M / 64);
   gb10_k10_larger_wmma<<<grid, 128>>>(
+      M, N, K, reinterpret_cast<const __half *>(A),
+      reinterpret_cast<const __half *>(B), reinterpret_cast<__half *>(C));
+}
+
+// GB10 K11: cp.async global-to-shared prefetch in double-buffered
+// panels, while four warp-level WMMA computations consume the current
+// panel. This is NOT Hopper WGMMA, nor Hopper TMA.
+void gb10_ch7_k11_async(int M, int N, int K,
+                        at::Half *A, at::Half *B, at::Half *C) {
+  TORCH_CHECK(M > 0 && N > 0 && K > 0 &&
+                  M % 64 == 0 && N % 128 == 0 && K % 32 == 0,
+              "GB10 K11 requires M multiple of 64, N multiple of 128, K multiple of 32");
+  dim3 grid(N / 128, M / 64);
+  gb10_k11_double_buffered_wmma<<<grid, 128>>>(
       M, N, K, reinterpret_cast<const __half *>(A),
       reinterpret_cast<const __half *>(B), reinterpret_cast<__half *>(C));
 }
