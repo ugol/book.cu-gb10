@@ -12,7 +12,7 @@
 | `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS / WMMA | Separate GB10 baseline runner without Hopper headers | **GB10 baseline verified (2026-12-20):** original cuBLAS K7 and explicitly labeled Chapter 6 WMMA K8 replacement pass 2/2 checks at both 256³ and 512³; original Chapter 7 K8 verified at 256³ and 512³ (6/6 checks across three implementations) |
 | `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Preserve originals; design SM121-specific conceptual equivalents | **Original K9–K12 blocked as-is** by Hopper-specific WGMMA; separately labeled GB10 cooperative-WMMA K9 analogue validated on actual GB10 at 256³ and 512³ (2026-12-20). K10 larger-tile GB10 WMMA analogue validated at 256³, 512³ and 1024³ (15/15 checks across five paths); K11 cp.async double-buffered GB10 WMMA analogue hardware-validated at 256³, 512³, and 1024³ (2026-12-20); K12 128×256 double-buffered WMMA analogue verified on GB10 at 256³, 512³, and 1024³ (21/21 total checks across seven paths) |
 | `6_flash` | Chapter 8 — Flash Attention | Preserve original naive/WMMA FA and test via separate SM121 runner | **Verified initial GB10 tests (2026-12-20):** original naive and original WMMA FA compiled; 12/12 numerical checks passed across six shapes (including N=128,256,512); race checks pending |
-| `7_quant` | Chapter 9 — quantization | Build and validate all nine independent examples | unverified |
+| `7_quant` | Chapter 9 — quantization | Preserve 10 original standalone CUDA examples; SM121 smoke runner in `7_quant/gb10/` | **Source-only GB10 runner added:** compilation and numerical validation on Spark pending; nine examples listed upstream plus `awq.cu` |
 | `8_distributed` | Chapter 10 — multi-GPU | Document need for 2+ GPUs and ARM64 MPI dependencies | **Hardware-limited:** single DGX Spark cannot validate multi-GPU path |
 | `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 examples and add SM121 equivalents | **Architecture-specific / unverified** |
 
@@ -526,3 +526,33 @@ has **not** been established by these checks.
 **Next suggested experiment:** preserve original files; add a
 separate GB10 Flash Attention implementation with independently
 scheduled query-tile CTAs and validate outputs first.
+
+
+## Chapter 9 — quantization originals (source-only, 2026-12-20)
+
+The source directory `7_quant/` actually contains ten standalone
+`.cu` programs (nine quantization concepts enumerated in its
+README, plus `awq.cu`). All are preserved unmodified.
+
+An independent `7_quant/gb10/run.py` now builds each source with
+`nvcc -O2 -arch=sm_121 -std=c++17` and runs it separately. The
+first default checkpoint is `fp32_int8` and `fp32_int4`. Using
+`--all --compile-only` compiles all ten; `--all` runs all ten.
+
+```bash
+python3 7_quant/gb10/run.py
+python3 7_quant/gb10/run.py --example fp32_int4
+python3 7_quant/gb10/run.py --all --compile-only
+python3 7_quant/gb10/run.py --all
+```
+
+The runner catches build/exit failures, known printed CUDA errors
+and NaN/Inf output. This is **not** a CPU-reference-based test
+suite, and reported successes should be described as build/runtime
+smoke checks, not numerical equivalence. Future steps should add
+independent INT8/packed-INT4 CPU-oracle comparisons and explicit
+bounds/error checks.
+
+**Status: source-only; the new runner has not yet been executed on
+DGX Spark.** No Chapter 9 CUDA success or performance figures
+are claimed in this change.
