@@ -1,4 +1,4 @@
-"""GB10 Chapter 7 bootstrap: original cuBLAS K7 and GB10 WMMA K8 replacement.
+"""GB10 Chapter 7: original cuBLAS K7, GB10 WMMA replacement and original K8.
 
 Run from repository root:
   python 5_tensor_cores/gb10/run.py --size 256
@@ -52,8 +52,12 @@ def main():
     out = torch.empty((n, n), device="cuda", dtype=torch.float16)
     params = (n, n, n, a.data_ptr(), b.data_ptr(), out.data_ptr())
 
-    for kernel, name in [(7, "original chapter cuBLAS"), (8, "GB10 WMMA replacement")]:
-        fn = getattr(ext, f"kernel_{kernel}_raw")
+    for kernel, name, fn_name, fp32_accum in [
+        (7, "original chapter cuBLAS", "kernel_7_raw", True),
+        (8, "GB10 WMMA replacement", "kernel_8_raw", True),
+        (8, "original chapter WMMA", "kernel_8_original_raw", False),
+    ]:
+        fn = getattr(ext, fn_name)
         out.fill_(float("nan"))
         fn(*params)
         torch.cuda.synchronize()
@@ -63,9 +67,16 @@ def main():
         max_abs = diff.abs().max().item()
         rmse = diff.square().mean().sqrt().item()
         rel_rmse = rmse / reference.square().mean().sqrt().item()
-        # FP32 accumulators, FP16 output. Strict elementwise guard.
-        if not torch.allclose(out.float(), reference, atol=0.005, rtol=0.005):
-            raise RuntimeError(f"K{kernel} {name}: failed FP32-reference accuracy test")
+        # The original Chapter 7 K8 accumulates in FP16 WMMA fragments.
+        # Do not incorrectly impose FP32-accumulator equivalence on it.
+        if fp32_accum:
+            if not torch.allclose(out.float(), reference, atol=0.005, rtol=0.005):
+                raise RuntimeError(f"K{kernel} {name}: failed FP32-accumulator accuracy test")
+        elif rel_rmse > 0.03 or max_abs > 0.05:
+            raise RuntimeError(
+                f"K{kernel} {name}: FP16 accumulation error too large "
+                f"(relative RMSE={rel_rmse:.6g}, max_abs={max_abs:.6g})"
+            )
         print(f"PASS K{kernel} ({name}): max_abs={max_abs:.7g}, "
               f"RMSE={rmse:.7g}, rel_RMSE={rel_rmse:.7g}", flush=True)
 
@@ -88,7 +99,7 @@ def main():
               f"range=[{min(samples):.5f},{max(samples):.5f}] ms, "
               f"{tflops:.3f} TFLOPS", flush=True)
 
-    print("Chapter 7 GB10 baseline: 2/2 numerical checks passed")
+    print("Chapter 7 GB10: 3/3 numerical checks passed")
 
 
 if __name__ == "__main__":
