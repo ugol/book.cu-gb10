@@ -10,7 +10,7 @@
 | `3_transformer` | Chapter 5 — Transformer | Compile inference/training extensions for SM121, test parity and training | **Verified core paths:** 228/228 forward/backward parity checks, 6/6 gradient-stride checks; matched 100-step training and inference smoke passed |
 | `4_optim` | Chapter 6 — optimization | Preserve GEMV, LayerNorm, Softmax, TopK and GEMM variants; benchmark on GB10 | **Core examples tested on GB10:** GEMV 5/5, LayerNorm 3/3, Softmax 5/5, TopK 3/3 default correctness; GEMM K0–K13 28/28 exact-input smoke checks and numerical/performance experiments to 1024³. Not an exhaustive size/configuration matrix |
 | `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS / WMMA | Separate GB10 baseline runner without Hopper headers | **GB10 baseline verified (2026-12-20):** original cuBLAS K7 and explicitly labeled Chapter 6 WMMA K8 replacement pass 2/2 checks at both 256³ and 512³; original Chapter 7 K8 added to GB10 runner for independent test (not yet verified) |
-| `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Preserve originals; design SM121-specific conceptual equivalents | **Original K9–K12 blocked as-is** by Hopper-specific WGMMA; separately labeled GB10 cooperative-WMMA K9 analogue validated on actual GB10 at 256³ and 512³ (2026-12-20). K10 larger-tile GB10 WMMA analogue implemented in source (not hardware validated); K11–K12 analogues pending |
+| `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Preserve originals; design SM121-specific conceptual equivalents | **Original K9–K12 blocked as-is** by Hopper-specific WGMMA; separately labeled GB10 cooperative-WMMA K9 analogue validated on actual GB10 at 256³ and 512³ (2026-12-20). K10 larger-tile GB10 WMMA analogue validated at 256³, 512³ and 1024³ (15/15 checks across five paths); K11–K12 analogues pending |
 | `6_flash` | Chapter 8 — Flash Attention | Rebuild, validate, benchmark and profile | unverified |
 | `7_quant` | Chapter 9 — quantization | Build and validate all nine independent examples | unverified |
 | `8_distributed` | Chapter 10 — multi-GPU | Document need for 2+ GPUs and ARM64 MPI dependencies | **Hardware-limited:** single DGX Spark cannot validate multi-GPU path |
@@ -142,7 +142,7 @@ replacement remain available for comparison. **K9 analogue compiled and ran on G
 All **8/8 numerical checks passed** across four implementations and
 both sizes, including the original Chapter 7 K8 and new GB10 K9.
 Original Hopper K9–K12 remain blocked on SM121. A separate K10
-larger-tile GB10 analogue is implemented but not yet hardware-verified;
+larger-tile GB10 analogue is now hardware-verified at three sizes;
 K11–K12 analogues have not been implemented.
 
 | Shape | K7 cuBLAS | K8 GB10 FP32 WMMA | K8 original FP16 WMMA | K9 GB10 cooperative FP32 WMMA |
@@ -158,7 +158,7 @@ cooperative-WMMA approach, not the original Hopper WGMMA instructions.
 Shared-memory staging and synchronization are plausible costs, but
 no stall/counter profiling has yet isolated the causes.
 
-## Chapter 7 K10 GB10 larger-tile analogue (source-only, 2026-12-20)
+## Chapter 7 K10 GB10 larger-tile analogue (validated on GB10, 2026-12-20)
 
 New `5_tensor_cores/gb10/k10_larger_wmma.cuh` extends the
 validated GB10 K9 cooperative warp-level WMMA approach from a
@@ -184,6 +184,28 @@ python 5_tensor_cores/gb10/run.py --size 1024 --iters 5
 python 5_tensor_cores/gb10/run.py --size 512 --kernel 10-gb10
 ```
 
-**Status:** source changes only. Do not mark K10 analogue verified
-until it compiles and passes these numerical checks on real GB10
-hardware, followed by CUDA-event benchmarks.
+**Status: validated on NVIDIA GB10 (SM121).** K10 compiled and
+passed strict FP32-reference elementwise checks at all three tested
+sizes. **15/15 numerical checks passed** over five implementations
+and three sizes; original Hopper WGMMA K10 remains blocked as-is.
+
+| Shape | K7 cuBLAS | K8 GB10 FP32 | K8 original FP16 | K9 GB10 FP32 | K10 GB10 FP32 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 256³ (TFLOPS) | 7.914 | 5.393 | 1.630 | 1.799 | **1.183** |
+| 512³ (TFLOPS) | 43.989 | 10.878 | 6.940 | 6.231 | **4.938** |
+| 1024³ (TFLOPS) | 63.852 | 10.172 | 21.315 | 11.099 | **14.945** |
+
+**K10 CUDA-event medians:** 28.36 µs (256³), 54.36 µs
+(512³), and 143.69 µs (1024³). At 1024³ it is about
+**1.35× faster than K9** (193.48 µs, 11.099 TFLOPS),
+but at 512³ it is slower than K9 (43.08 µs).
+K10 FP32-reference relative RMSE: 0.000207286 (256³),
+0.0002071334 (512³), and 0.0002076602 (1024³), matching
+cuBLAS and the GB10 FP32 WMMA variants within the reported precision.
+The original book's FP16-accumulated WMMA K8 reached 21.315 TFLOPS
+at 1024³, faster than these custom FP32 variants but with higher
+relative RMSE of 0.001180992.
+
+Larger output tiles and changed output staging plausibly shift
+performance tradeoffs with size; no profiler attribution is claimed.
+These are measured cases, not exhaustive shape or power-state tests.
