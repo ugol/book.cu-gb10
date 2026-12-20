@@ -1,4 +1,4 @@
-## GB10 Chapter 7 controlled K11 comparison (pending)
+## GB10 Chapter 7 controlled K11 comparison (validated)
 
 A new `gb10/k11_sync_control.cuh` isolates the K11 experiment better
 than comparing async K11 to the previously verified K10. It follows
@@ -53,8 +53,30 @@ been collected. Keep in mind that a different module build
 can shift benchmark behavior, and use non-ptxas builds for
 the primary steady-state comparison.
 
-**Status:** source-only; the synchronous control is unverified on
-the actual DGX Spark. Original Hopper WGMMA/TMA remain untouched.
+**Status: validated on NVIDIA DGX Spark GB10 (SM121), 2026-12-20.**
+The new synchronous control successfully compiled and passed strict
+elementwise FP32-reference checks at all three sizes. Across eight
+implementations, **24/24 numerical checks passed**. Original
+Hopper WGMMA/TMA kernels remain untouched.
+
+### K11 asynchronous versus matched synchronous benchmark
+
+| Shape | Async median | Sync median | Async throughput | Sync throughput | Speedup |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 256³ | 10.31 µs | 18.51 µs | 3.255 TFLOPS | 1.813 TFLOPS | **1.80×** |
+| 512³ | 16.50 µs | 34.42 µs | 16.273 TFLOPS | 7.798 TFLOPS | **2.09×** |
+| 1024³ | 64.41 µs | 105.75 µs | 33.341 TFLOPS | 20.306 TFLOPS | **1.64×** |
+
+Both paths report FP32-reference relative RMSE of 0.000207286,
+0.0002071334 and 0.0002076602 at 256³, 512³ and 1024³.
+The matched experiment confirms a substantial practical advantage
+for K11's async staging. It cannot alone partition that advantage
+between useful copy/compute overlap, differences in memory
+instructions, and compiler scheduling.
+
+**Still pending:** collection of `--ptxas` diagnostics for register
+count / spills and Nsight Compute measurements for K11 and K12.
+No profiling attribution is claimed from CUDA-event timings.
 
 ---
 
