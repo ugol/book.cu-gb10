@@ -4,17 +4,17 @@
 
 | Source tree | Book topic | Proposed GB10 strategy | Status |
 | --- | --- | --- | --- |
-| `0_vecadd` | Chapter 2 — basics | Compile with `sm_121` and check numerical output | **GB10: passed (3 examples, user report 2026-12-19)** |
-| `1_naive` | Chapter 3 — primitives | Build to `bin/` to avoid executable/source-directory collisions; validate all examples | **GB10: passed (8 examples, user report 2026-12-19)** |
-| `2_mnist` | Chapter 4 — training | CUDA-enabled ARM64 PyTorch; run all levels | unverified |
-| `3_transformer` | Chapter 5 — inference | Rebuild extensions for `sm_121`; compare outputs | **Both extensions compile; 2-token dense+MoE inference executes; dense output matches. Training pending.** |
-| `4_optim` | Chapter 6 — optimization | Preserve all kernel stages; benchmark on GB10 | SM121/C++20 bootstrap and runner prepared; hardware tests pending |
-| `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS/WMMA | Preserve baselines, build SM121-specific targets | unverified |
-| `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Keep originals for study; implement equivalent supported SM121 kernels separately | incompatible as-is |
-| `6_flash` | Chapter 8 — Flash Attention | Rebuild, validate, profile and compare | unverified |
-| `7_quant` | Chapter 9 — quantization | Build and validate every format example | unverified |
-| `8_distributed` | Chapter 10 — multi-GPU | Keep lessons; document requirement for >1 GPU and ARM64 MPI paths | hardware-limited |
-| `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 examples; add compatible GB10 alternatives | architecture-specific / unverified |
+| `0_vecadd` | Chapter 2 — basics | Compile with `sm_121`; verify numerical output | **Verified on GB10:** 3/3 standalone examples passed (2026-12-19) |
+| `1_naive` | Chapter 3 — primitives | Build outputs in `bin/` | **Verified on GB10:** 8/8 examples passed (2026-12-19) |
+| `2_mnist` | Chapter 4 — training | CUDA-enabled ARM64 PyTorch; run all five versions | **Verified on GB10:** versions v1–v5 trained 10 epochs; v2/v3 use CPU implementations and do not test CUDA |
+| `3_transformer` | Chapter 5 — Transformer | Compile inference/training extensions for SM121, test parity and training | **Verified core paths:** 228/228 forward/backward parity checks, 6/6 gradient-stride checks; matched 100-step training and inference smoke passed |
+| `4_optim` | Chapter 6 — optimization | Preserve GEMV, LayerNorm, Softmax, TopK and GEMM variants; benchmark on GB10 | **Core examples tested on GB10:** GEMV 5/5, LayerNorm 3/3, Softmax 5/5, TopK 3/3 default correctness; GEMM K0–K13 28/28 exact-input smoke checks and numerical/performance experiments to 1024³. Not an exhaustive size/configuration matrix |
+| `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS / WMMA | Separate GB10 baseline runner without Hopper headers | **GB10 bootstrap prepared, not yet hardware-verified:** K7 uses original chapter cuBLAS; K8 uses Chapter 6 GB10-verified WMMA replacement (original Chapter 7 K8 not claimed compatible) |
+| `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Preserve originals; design SM121-specific conceptual equivalents | **Blocked as-is** by Hopper-specific WGMMA instructions; alternatives not implemented or validated |
+| `6_flash` | Chapter 8 — Flash Attention | Rebuild, validate, benchmark and profile | unverified |
+| `7_quant` | Chapter 9 — quantization | Build and validate all nine independent examples | unverified |
+| `8_distributed` | Chapter 10 — multi-GPU | Document need for 2+ GPUs and ARM64 MPI dependencies | **Hardware-limited:** single DGX Spark cannot validate multi-GPU path |
+| `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 examples and add SM121 equivalents | **Architecture-specific / unverified** |
 
 ## Porting rules
 
@@ -28,7 +28,7 @@
 ## Confirmed source-level blockers
 
 - `5_tensor_cores/Makefile` defaults to `sm_90a`.
-- `5_tensor_cores/main.py` hardcodes `9.0a` and uses Hopper WGMMA entry points.
+- `5_tensor_cores/main.py` hardcodes `9.0a` and uses Hopper WGMMA entry points. The separate `5_tensor_cores/gb10/run.py` avoids these until Chapter 7 adaptation is complete.
 - `8_distributed/tensor_parallel/Makefile` includes `/usr/lib/x86_64-linux-gnu/openmpi`.
 - `9_cutlass/fp4/build.sh` targets CUTLASS SM100a example 72a.
 
@@ -38,8 +38,45 @@
 - `0_vecadd`: all three examples compiled and passed numerical checks.
 - `gb10/device_info`: passed; 1 GPU (GB10 SM121), 48 SMs, 32-lane warp, 1024 threads/block, 48 KiB shared memory/block; managed, concurrent and pageable memory access and host page tables all report enabled.
 - `1_naive`: all eight examples built and passed CPU/GPU checks after build outputs moved to `bin/`. The `conv1d` illustrative expected-value message was incorrect for the 32-sample window; corrected in source (GPU/CPU validation was already passing).
-- PyTorch unavailable, so Python-extension examples cannot be tested yet.
+- At this initial checkpoint PyTorch was unavailable. Later an ARM64 CUDA-enabled PyTorch 2.16.0+cu132 environment was established; see the subsequent GB10 validation notes.
 
 ## Measurement caveat
 
 GPU durations printed as `0 ms` in the chapter examples are a limitation of coarse timing/display precision, **not** evidence of zero execution time. For performance experiments use CUDA events, sufficient iterations and report milliseconds/microseconds with meaningful resolution. The chapter 2 3D example explicitly does not measure asynchronous GPU time.
+
+## Subsequent GB10 validation through 2026-12-20
+
+These tests were performed on the user's actual DGX Spark; they should
+not be confused with source-only changes or upstream compatibility.
+
+- Chapter 4: MNIST v1–v5 each completed 10 epochs; v2 (NumPy) and
+  v3 (native C) are CPU examples.
+- Chapter 5: SM121 training and inference extensions compiled;
+  228/228 controlled forward/backward parity checks passed, 6/6
+  noncontiguous-gradient checks passed, and the 100-step matched
+  training experiment completed with matching final loss (2.869341).
+- Chapter 6: default-shape GEMV 5/5, LayerNorm 3/3, Softmax 5/5,
+  TopK 3/3 numerical checks; GEMM progressive kernels K0–K13
+  passed 28/28 exact-input smoke checks. Larger 512³ and 1024³
+  GEMM tests compared FP16 and FP32 accumulation with cuBLAS.
+  K12 FP32 SIMT and K13 FP32 WMMA passed stricter random-input
+  elementwise accuracy guards at these sizes. See `4_optim/GB10.md`
+  for numerical and latency details.
+- Chapter 7: `5_tensor_cores/gb10/run.py` is a new **source-only**
+  starting point. The first GB10 Chapter 7 test has **not** yet
+  been run. In particular, completion of Chapter 6 K13 WMMA does
+  **not** validate the original Chapter 7 K8 nor its WGMMA series.
+
+### Chapter 7 next verification
+
+```bash
+cd book.cu-gb10
+source pyenv/bin/activate
+python 5_tensor_cores/gb10/run.py --size 256
+python 5_tensor_cores/gb10/run.py --size 512
+```
+
+Record whether K7 original-cuBLAS and the explicitly labeled
+GB10 K8 WMMA replacement compile, pass elementwise FP32-reference
+checks, and achieve stable CUDA-event timings. The original K8 and
+Hopper-specific K9–K12 remain pending.
