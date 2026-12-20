@@ -7,6 +7,8 @@
 #include "4_1d_blocktiling.cuh"
 #include "5_2d_blocktiling.cuh"
 #include "6_vectorize.cuh"
+#include "12_fp32_accum.cuh"
+#include "13_wmma_fp32.cuh"
 
 
 using at_fp16 = c10::Half;
@@ -157,4 +159,32 @@ void runKernel10(int M, int N, int K, at_fp16 *A, at_fp16 *B,
 void runKernel11(int M, int N, int K, at_fp16 *A, at_fp16 *B,
                  at_fp16 *C, int *DB) {
   runKernelBkSweep<64>(M, N, K, A, B, C);
+}
+
+// K12: SIMD/vectorized K10 geometry, with FP32 per-thread accumulators.
+void runKernel12(int M, int N, int K, at_fp16 *A, at_fp16 *B,
+                 at_fp16 *C, int *DB) {
+  constexpr int BM = 64, BN = 64, BK = 32, TM = 4, TN = 4;
+  dim3 gridDim((N + BN - 1) / BN, (M + BM - 1) / BM);
+  dim3 blockDim((BM * BN) / (TM * TN));
+  gemm_vectorize_fp32<BM, BN, BK, TM, TN><<<gridDim, blockDim>>>(
+      M, N, K, reinterpret_cast<fp16 *>(A),
+      reinterpret_cast<fp16 *>(B), reinterpret_cast<fp16 *>(C));
+}
+
+// K13: warp matrix-multiply-accumulate using Tensor Cores.
+// The first educational WMMA implementation supports tile-aligned
+// row-major matrices only, making both memory layout and precision
+// comparisons explicit.
+void runKernel13(int M, int N, int K, at_fp16 *A, at_fp16 *B,
+                 at_fp16 *C, int *DB) {
+  TORCH_CHECK(M > 0 && N > 0 && K > 0 &&
+                  M % 16 == 0 && N % 16 == 0 && K % 16 == 0,
+              "K13 WMMA requires positive M, N, K multiples of 16");
+  constexpr int WARPS = 4;
+  dim3 gridDim((N + 16 * WARPS - 1) / (16 * WARPS), M / 16);
+  dim3 blockDim(32 * WARPS);
+  gemm_wmma_fp32<<<gridDim, blockDim>>>(
+      M, N, K, reinterpret_cast<const __half *>(A),
+      reinterpret_cast<const __half *>(B), reinterpret_cast<__half *>(C));
 }
