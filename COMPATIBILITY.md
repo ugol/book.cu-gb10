@@ -327,3 +327,36 @@ count per warp rises from 8 to 16. Register pressure, occupancy,
 and copy/synchronization effects require ptxas and Nsight
 profiling before identifying a bottleneck. This verifies tested
 paths, **not** unrestricted shapes or Hopper WGMMA compatibility.
+
+## K11 synchronous-load control / compiler resource diagnostics (source-only)
+
+`5_tensor_cores/gb10/k11_sync_control.cuh` adds a **matched
+BK=32, 64×128-output, four-warp, double-buffered** control
+to the verified K11 `cp.async` implementation. Both use the same
+WMMA compute, two shared-memory buffers, FP32 accumulation and
+final FP16 output conversion. The control replaces asynchronous
+16-byte `cp.async` instructions with conventional synchronous
+global-to-shared element copies.
+
+```bash
+python 5_tensor_cores/gb10/run.py --size 256
+python 5_tensor_cores/gb10/run.py --size 512
+python 5_tensor_cores/gb10/run.py --size 1024 --iters 5
+# Individual paths:
+python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-sync
+python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-gb10
+# Compiler registers, shared memory and spill usage for all kernels:
+python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-gb10 --ptxas 2>&1 | tee /tmp/gb10-k11-ptxas.log
+```
+
+The runner applies the same strict elementwise FP32-reference accuracy
+check before benchmarking. `--ptxas` compiles with
+`-Xptxas=-v` and verbose output, using a distinct extension module
+name so compilation is not skipped by an existing non-diagnostic build.
+
+**Status:** source changes only. The new synchronous control has not
+been compiled or tested on actual GB10. Existing K11/K12 correctness
+and performance figures are unaffected. A control comparison can
+estimate the end-to-end impact of async staging (versus ordinary
+loads), but does not independently prove load/compute overlap or
+attribute individual stall causes without GPU profiling.
