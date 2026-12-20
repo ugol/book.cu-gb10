@@ -1,0 +1,95 @@
+"""GB10 Chapter 7 bootstrap: original cuBLAS K7 and GB10 WMMA K8 replacement.
+
+Run from repository root:
+  python 5_tensor_cores/gb10/run.py --size 256
+  python 5_tensor_cores/gb10/run.py --size 512 --iters 20
+
+K9-K12 are Hopper WGMMA and are deliberately NOT compiled by this runner.
+"""
+import argparse
+import os
+import statistics
+from pathlib import Path
+
+os.environ.setdefault("TORCH_CUDA_ARCH_LIST", "12.1")
+os.environ.setdefault("MAX_JOBS", "2")
+
+import torch
+from torch.utils.cpp_extension import load
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--size", type=int, default=256)
+    parser.add_argument("--iters", type=int, default=20)
+    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--warmup", type=int, default=5)
+    args = parser.parse_args()
+    if args.size <= 0 or args.size % 16 or min(args.iters, args.repeats, args.warmup) < 1:
+        parser.error("--size must be positive and divisible by 16; iteration counts >= 1")
+    if not torch.cuda.is_available():
+        raise SystemExit("CUDA is unavailable")
+
+    device = torch.cuda.get_device_properties(0)
+    print(f"GPU: {device.name}, SM{device.major}{device.minor}", flush=True)
+    if (device.major, device.minor) != (12, 1):
+        print("Warning: this test is designed for GB10 SM121", flush=True)
+
+    here = Path(__file__).resolve().parent
+    ext = load(
+        name="chapter7_gb10_baselines",
+        sources=[str(here / "wrapper.cpp"), str(here / "kernels.cu")],
+        extra_cuda_cflags=["-std=c++20", "-O3", "-lineinfo"],
+        extra_cflags=["-std=c++20", "-O2"],
+        extra_ldflags=["-lcublas", "-lcuda"],
+        verbose=False,
+    )
+    n = args.size
+    torch.manual_seed(2026)
+    a = (torch.randn((n, n), device="cuda") * 0.125).half().contiguous()
+    b = (torch.randn((n, n), device="cuda") * 0.125).half().contiguous()
+    reference = a.float() @ b.float()
+    out = torch.empty((n, n), device="cuda", dtype=torch.float16)
+    params = (n, n, n, a.data_ptr(), b.data_ptr(), out.data_ptr())
+
+    for kernel, name in [(7, "original chapter cuBLAS"), (8, "GB10 WMMA replacement")]:
+        fn = getattr(ext, f"kernel_{kernel}_raw")
+        out.fill_(float("nan"))
+        fn(*params)
+        torch.cuda.synchronize()
+        if not bool(torch.isfinite(out).all().item()):
+            raise RuntimeError(f"K{kernel} {name}: nonfinite or unwritten output")
+        diff = out.float() - reference
+        max_abs = diff.abs().max().item()
+        rmse = diff.square().mean().sqrt().item()
+        rel_rmse = rmse / reference.square().mean().sqrt().item()
+        # FP32 accumulators, FP16 output. Strict elementwise guard.
+        if not torch.allclose(out.float(), reference, atol=0.005, rtol=0.005):
+            raise RuntimeError(f"K{kernel} {name}: failed FP32-reference accuracy test")
+        print(f"PASS K{kernel} ({name}): max_abs={max_abs:.7g}, "
+              f"RMSE={rmse:.7g}, rel_RMSE={rel_rmse:.7g}", flush=True)
+
+        for _ in range(args.warmup):
+            fn(*params)
+        torch.cuda.synchronize()
+        samples = []
+        for _ in range(args.repeats):
+            start = torch.cuda.Event(enable_timing=True)
+            end = torch.cuda.Event(enable_timing=True)
+            start.record()
+            for _ in range(args.iters):
+                fn(*params)
+            end.record()
+            end.synchronize()
+            samples.append(start.elapsed_time(end) / args.iters)
+        median = statistics.median(samples)
+        tflops = 2 * n**3 / (median * 1e9)
+        print(f"K{kernel}: median={median:.5f} ms, "
+              f"range=[{min(samples):.5f},{max(samples):.5f}] ms, "
+              f"{tflops:.3f} TFLOPS", flush=True)
+
+    print("Chapter 7 GB10 baseline: 2/2 numerical checks passed")
+
+
+if __name__ == "__main__":
+    main()
