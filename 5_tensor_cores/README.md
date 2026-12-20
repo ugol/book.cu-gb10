@@ -1,3 +1,69 @@
+## GB10 Chapter 7 K11 — double-buffered asynchronous copies (pending)
+
+The original book's K11 adds Hopper **TMA-based asynchronous loads**
+to WGMMA. The GB10 version is a **separate SM121 educational analogue**,
+`gb10/k11_async_wmma.cuh`, which uses the supported
+`cp.async.cg.shared.global` instruction to copy 16-byte segments from
+global memory to shared memory **while WMMA consumes a different panel**.
+
+The original K11 WGMMA/TMA kernel is untouched and not compiled on GB10.
+
+| Property | K10 GB10 (verified) | K11 GB10 (unverified) |
+| --- | --- | --- |
+| CTA output tile | 64×128 | 64×128 |
+| Cooperative warps | 4 | 4 |
+| K-panel depth | 64 | **32** |
+| Shared input buffers | One A/B panel | **Two A/B panels, ping-pong** |
+| Copy operation | Ordinary synchronous CUDA loads | **`cp.async` 16-byte global-to-shared** |
+| Synchronization | CTA barriers | `cp.async.commit_group`, `cp.async.wait_group 0`, CTA barriers |
+| Compute | FP32-accumulated warp WMMA | FP32-accumulated warp WMMA |
+| Final output | FP16 | FP16 |
+| Shared memory per CTA | ~28 KiB | ~28 KiB |
+
+K11 first prefetches panel 0, waits for completion and synchronizes
+all four warps. At each reduction iteration it issues copies of the
+**next** A/B panel to the alternate buffer, computes WMMA on the
+current panel, and then waits and synchronizes before consuming the
+next panel. The synchronization is necessary because each thread's
+`cp.async.wait_group` only waits for copies issued by that thread;
+the CTA barrier makes all threads' completed panel data safe for
+collective WMMA reads.
+
+K11 uses BK=32 so that *two* input panels fit in 28 KiB of total
+static shared memory, including the warp-private FP32 output scratch.
+K10 uses BK=64 and synchronous loads. Consequently **a K10/K11
+benchmark does not isolate asynchronous-copy benefits alone**:
+reduction depth and staging also change.
+
+Constraints for this initial 16-byte-aligned implementation:
+positive M divisible by 64, N divisible by 128, K divisible by 32;
+contiguous, row-major FP16 inputs and output. Partial output
+tiles and K tails are not implemented. Test on SM121 and compare
+against the original cuBLAS and verified K9/K10 paths using
+the same random inputs and FP32 reference.
+
+```bash
+cd ~/src/book.cu-gb10
+source pyenv/bin/activate
+python 5_tensor_cores/gb10/run.py --size 256
+python 5_tensor_cores/gb10/run.py --size 512
+python 5_tensor_cores/gb10/run.py --size 1024 --iters 5
+python 5_tensor_cores/gb10/run.py --size 512 --kernel 11-gb10
+```
+
+The runner applies strict `torch.allclose(atol=0.005, rtol=0.005)`
+against FP32 reference **before** its warmed-up CUDA-event benchmark.
+The original K8 uses a separately documented FP16-accumulation
+numerical guard.
+
+**Status: source implementation only**. K11 has not been compiled,
+verified numerically, or profiled on actual GB10; a successful build
+alone will not prove useful overlap. Nsight counters can be used after
+numerical validation to investigate latency and asynchronous copy
+behavior. Native Hopper WGMMA/TMA remain unsupported on SM121.
+
+---
+
 ## GB10 Chapter 7 K10 analogue — larger cooperative WMMA tiles
 
 The original Chapter 7 K10 uses Hopper-specific WGMMA with larger tiles.
