@@ -9,6 +9,7 @@
 #include "k9_cooperative_wmma.cuh"
 #include "k10_larger_wmma.cuh"
 #include "k11_async_wmma.cuh"
+#include "k11_sync_control.cuh"
 #include "k12_max_tiles_wmma.cuh"
 #include "../../4_optim/gemm/kernels/13_wmma_fp32.cuh"
 
@@ -95,6 +96,19 @@ void gb10_ch7_k12_max_tiles(int M, int N, int K,
               "GB10 K12 requires M multiple of 128, N multiple of 256, K multiple of 16");
   dim3 grid(N / 256, M / 128);
   gb10_k12_max_tiles_wmma<<<grid, 256>>>(
+      M, N, K, reinterpret_cast<const __half *>(A),
+      reinterpret_cast<const __half *>(B), reinterpret_cast<__half *>(C));
+}
+
+// K11 controlled comparison: identical output tile, BK=32,
+// four warps and double shared buffers; ordinary loads instead of cp.async.
+void gb10_ch7_k11_sync_control(int M, int N, int K,
+                               at::Half *A, at::Half *B, at::Half *C) {
+  TORCH_CHECK(M > 0 && N > 0 && K > 0 &&
+                  M % 64 == 0 && N % 128 == 0 && K % 32 == 0,
+              "GB10 K11 sync control requires M%64, N%128, K%32 == 0");
+  dim3 grid(N / 128, M / 64);
+  gb10_k11_sync_control_wmma<<<grid, 128>>>(
       M, N, K, reinterpret_cast<const __half *>(A),
       reinterpret_cast<const __half *>(B), reinterpret_cast<__half *>(C));
 }

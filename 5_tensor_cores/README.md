@@ -1,3 +1,63 @@
+## GB10 Chapter 7 controlled K11 comparison (pending)
+
+A new `gb10/k11_sync_control.cuh` isolates the K11 experiment better
+than comparing async K11 to the previously verified K10. It follows
+the K11 computation and data layout: 64×128 C output tiles, four warps,
+BK=32, two alternating shared input panels, eight FP32 WMMA accumulator
+fragments per warp, and the same warp-private FP32 output scratch.
+
+The **control replaces per-thread 16-byte `cp.async` transfers with
+ordinary blocking global-to-shared element copies**. Both versions use
+the same cooperative operand mapping, buffers and CTA synchronization
+points. The control completes next-panel copies before performing WMMA;
+the asynchronous version issues them before WMMA and waits after.
+The compiler may produce different load/store instructions and scheduling,
+so the difference measures the practical benefit of the complete
+async-staging strategy, not *copy/compute overlap alone*.
+
+| Variant | Matrix tile | BK | Shared input buffers | Loading |
+| --- | --- | --- | --- | --- |
+| `--kernel 11-gb10` | 64×128 | 32 | 2 | asynchronous `cp.async` |
+| `--kernel 11-sync` | 64×128 | 32 | 2 | normal synchronous CUDA loads/stores |
+
+### Validation and performance
+
+```bash
+cd ~/src/book.cu-gb10
+source pyenv/bin/activate
+python 5_tensor_cores/gb10/run.py --size 256
+python 5_tensor_cores/gb10/run.py --size 512
+python 5_tensor_cores/gb10/run.py --size 1024 --iters 5
+```
+
+The `all` comparison includes K11 asynchronous and the new
+K11 synchronous control, checking each against the same FP32 GEMM
+reference *before* timing.
+
+### Register and spill analysis
+
+```bash
+python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-gb10 --ptxas 2>&1 | tee /tmp/gb10-k11-ptxas.log
+python 5_tensor_cores/gb10/run.py --size 1024 --kernel 12-gb10 --ptxas 2>&1 | tee /tmp/gb10-k12-ptxas.log
+```
+
+`--ptxas` rebuilds the extension under a distinct module name with
+`-Xptxas=-v` and verbose output. Identify the demangled/mangled kernel
+names for `gb10_k11_double_buffered_wmma`,
+`gb10_k11_sync_control_wmma` and `gb10_k12_max_tiles_wmma` in
+the compiler diagnostics; compare registers/thread, spill stores,
+spill loads and shared-memory usage. The extension includes all
+kernels, regardless of `--kernel` selection, so one compilation
+should generally report all three. No profiling results have yet
+been collected. Keep in mind that a different module build
+can shift benchmark behavior, and use non-ptxas builds for
+the primary steady-state comparison.
+
+**Status:** source-only; the synchronous control is unverified on
+the actual DGX Spark. Original Hopper WGMMA/TMA remain untouched.
+
+---
+
 ## GB10 Chapter 7 K12 — maximum-tile WMMA analogue (validated)
 
 The book's original K12 uses Hopper WGMMA/TMA with a 128×256×64

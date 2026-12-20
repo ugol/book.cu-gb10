@@ -3,7 +3,8 @@
 Run from repository root:
   python 5_tensor_cores/gb10/run.py --size 256
   python 5_tensor_cores/gb10/run.py --size 512 --iters 20
-  python 5_tensor_cores/gb10/run.py --size 1024 --kernel 12-gb10
+  python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-sync
+  python 5_tensor_cores/gb10/run.py --size 1024 --ptxas --kernel 12-gb10
 
 Original Hopper K9-K12 WGMMA are deliberately NOT compiled by this runner.
 """
@@ -22,11 +23,13 @@ from torch.utils.cpp_extension import load
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", type=int, default=256)
-    parser.add_argument("--kernel", choices=("all", "7", "8", "8-original", "9-gb10", "10-gb10", "11-gb10", "12-gb10"),
+    parser.add_argument("--kernel", choices=("all", "7", "8", "8-original", "9-gb10", "10-gb10", "11-gb10", "11-sync", "12-gb10"),
                         default="all", help="Select one implementation or compare all")
     parser.add_argument("--iters", type=int, default=20)
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--warmup", type=int, default=5)
+    parser.add_argument("--ptxas", action="store_true",
+                        help="Rebuild extension with ptxas register/spill report; display compiler output")
     args = parser.parse_args()
     if args.size <= 0 or args.size % 16 or min(args.iters, args.repeats, args.warmup) < 1:
         parser.error("--size must be positive and divisible by 16; iteration counts >= 1")
@@ -40,12 +43,13 @@ def main():
 
     here = Path(__file__).resolve().parent
     ext = load(
-        name="chapter7_gb10_baselines",
+        name="chapter7_gb10_ptxas" if args.ptxas else "chapter7_gb10_baselines",
         sources=[str(here / "wrapper.cpp"), str(here / "kernels.cu")],
-        extra_cuda_cflags=["-std=c++20", "-O3", "-lineinfo"],
+        extra_cuda_cflags=["-std=c++20", "-O3", "-lineinfo"] +
+                          (["-Xptxas=-v"] if args.ptxas else []),
         extra_cflags=["-std=c++20", "-O2"],
         extra_ldflags=["-lcublas", "-lcuda"],
-        verbose=False,
+        verbose=args.ptxas,
     )
     n = args.size
     torch.manual_seed(2026)
@@ -65,6 +69,8 @@ def main():
          "kernel_10_gb10_raw", True),
         (11, "GB10 double-buffered cp.async WMMA analogue (not WGMMA/TMA)",
          "kernel_11_gb10_raw", True),
+        (11, "K11 matched synchronous BK32 control (no cp.async)",
+         "kernel_11_sync_raw", True),
         (12, "GB10 maximum-tile cp.async WMMA analogue (not WGMMA/TMA)",
          "kernel_12_gb10_raw", True),
     ]
@@ -73,6 +79,7 @@ def main():
                  "9-gb10": "kernel_9_gb10_raw",
                  "10-gb10": "kernel_10_gb10_raw",
                  "11-gb10": "kernel_11_gb10_raw",
+                 "11-sync": "kernel_11_sync_raw",
                  "12-gb10": "kernel_12_gb10_raw"}
     if args.kernel != "all":
         implementations = [item for item in implementations
