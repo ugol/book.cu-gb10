@@ -1,4 +1,4 @@
-"""Correctness-first smoke test for FP16 GEMM K0–K10 on DGX Spark.
+"""Correctness-first smoke test for FP16 GEMM K0–K11 on DGX Spark.
 
 From repository root:
     cd 4_optim/gemm
@@ -49,7 +49,7 @@ def main():
         b = (torch.randint(0, 3, (n, n), device="cuda", dtype=torch.int32) - 1).to(torch.float16) / 8
         expected = a @ b
         print(f"\nGEMM: M=N=K={n}")
-        for kernel in range(11):
+        for kernel in range(12):
             fn = getattr(ext, f"kernel_{kernel}")
             try:
                 result = fn(a, b)

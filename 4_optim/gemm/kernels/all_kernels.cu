@@ -152,3 +152,9 @@ void runKernel10(int M, int N, int K, at_fp16 *A, at_fp16 *B,
                  at_fp16 *C, int *DB) {
   runKernelBkSweep<32>(M, N, K, A, B, C);
 }
+
+// K11: retain K10's output geometry, increase only reduction tile BK to 64.
+void runKernel11(int M, int N, int K, at_fp16 *A, at_fp16 *B,
+                 at_fp16 *C, int *DB) {
+  runKernelBkSweep<64>(M, N, K, A, B, C);
+}
