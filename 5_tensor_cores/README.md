@@ -4,7 +4,7 @@
 > (cuBLAS) plus an explicitly labeled replacement for chapter K8 (WMMA).
 > The replacement reuses the Chapter 6 WMMA kernel already validated
 > on GB10; it is **not** a validation of the original Chapter 7 K8.
-> The new Chapter 7 runner has **not yet been tested on hardware**.
+> The Chapter 7 GB10 baseline runner has now **compiled and passed on actual GB10 hardware** at 256³ and 512³.
 
 ## Running the initial GB10 Chapter 7 exercises
 
@@ -26,6 +26,20 @@ The alternative WMMA kernel operates on positive matrix dimensions
 divisible by 16. The original K8 and original K9–K12 code is untouched.
 A complete Chapter 7 port will require independent original-K8
 validation and explicit SM121 replacements for the Hopper lessons.
+
+### Measured DGX Spark results (2026-12-20)
+
+| Shape | K7 original cuBLAS | K8 GB10 WMMA replacement |
+| --- | ---: | ---: |
+| 256³ | **4.34 µs**, 7.727 TFLOPS | 6.24 µs, 5.375 TFLOPS |
+| 512³ | **6.09 µs**, 44.046 TFLOPS | 24.68 µs, 10.879 TFLOPS |
+
+Both passed the strict elementwise FP32-reference accuracy test at both
+sizes (**4/4 checks**). The 512³ reference relative RMSE was
+~0.0002071334 for both. The GB10-specific adapter linking issue was
+fixed in PR #37; these tests verify the corrected extension loads.
+The benchmark covers the two isolated GB10 paths, **not** the original
+Chapter 7 WMMA K8 nor Hopper WGMMA K9–K12.
 
 ---
 
