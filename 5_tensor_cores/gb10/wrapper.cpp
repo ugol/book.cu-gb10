@@ -8,6 +8,7 @@ void gb10_ch7_original_wmma(int M, int N, int K, at::Half *A, at::Half *B, at::H
 void gb10_ch7_k9_cooperative(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C);
 void gb10_ch7_k10_larger(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C);
 void gb10_ch7_k11_async(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C);
+void gb10_ch7_k12_max_tiles(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C);
 
 static void check_dims(int M, int N, int K) {
   TORCH_CHECK(M > 0 && N > 0 && K > 0, "positive GEMM dimensions required");
@@ -67,6 +68,16 @@ void kernel_11_gb10_raw(int M, int N, int K,
                      reinterpret_cast<at::Half *>(C));
 }
 
+void kernel_12_gb10_raw(int M, int N, int K,
+                        uint64_t A, uint64_t B, uint64_t C) {
+  TORCH_CHECK(M > 0 && N > 0 && K > 0 &&
+                  M % 128 == 0 && N % 256 == 0 && K % 16 == 0,
+              "K12 GB10 requires M multiple of 128, N multiple of 256, K multiple of 16");
+  gb10_ch7_k12_max_tiles(M, N, K, reinterpret_cast<at::Half *>(A),
+                         reinterpret_cast<at::Half *>(B),
+                         reinterpret_cast<at::Half *>(C));
+}
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
   m.def("kernel_7_raw", &kernel_7_raw, "Chapter 7 cuBLAS FP32-accumulated GEMM");
   m.def("kernel_8_raw", &kernel_8_raw, "GB10 WMMA FP32-accumulated replacement");
@@ -78,4 +89,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         "GB10 K10 analogue: 64x128 larger-tile cooperative WMMA, not Hopper WGMMA");
   m.def("kernel_11_gb10_raw", &kernel_11_gb10_raw,
         "GB10 K11: cp.async double-buffered 64x128 warp-level WMMA, not Hopper WGMMA/TMA");
+  m.def("kernel_12_gb10_raw", &kernel_12_gb10_raw,
+        "GB10 K12: 128x256 eight-warp double-buffered WMMA, not Hopper WGMMA/TMA");
 }
