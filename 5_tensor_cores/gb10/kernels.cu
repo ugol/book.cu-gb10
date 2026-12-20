@@ -7,6 +7,7 @@
 #include "../kernels/7_cublas_tc.cuh"
 #include "../kernels/8_wmma.cuh"
 #include "k9_cooperative_wmma.cuh"
+#include "k10_larger_wmma.cuh"
 #include "../../4_optim/gemm/kernels/13_wmma_fp32.cuh"
 
 void gb10_ch7_cublas(int M, int N, int K,
@@ -50,6 +51,20 @@ void gb10_ch7_k9_cooperative(int M, int N, int K,
               "GB10 K9 requires M,N multiples of 64, K multiple of 16");
   dim3 grid(N / 64, M / 64);
   gb10_k9_cooperative_wmma<<<grid, 128>>>(
+      M, N, K, reinterpret_cast<const __half *>(A),
+      reinterpret_cast<const __half *>(B), reinterpret_cast<__half *>(C));
+}
+
+// GB10 K10 analogue: increase the cooperative CTA output tile from
+// 64x64 (K9) to 64x128 with four warps and FP32 accumulators.
+// Original Hopper WGMMA K10 is preserved separately and not executed.
+void gb10_ch7_k10_larger(int M, int N, int K,
+                         at::Half *A, at::Half *B, at::Half *C) {
+  TORCH_CHECK(M > 0 && N > 0 && K > 0 &&
+                  M % 64 == 0 && N % 128 == 0 && K % 16 == 0,
+              "GB10 K10 requires M multiple of 64, N multiple of 128, K multiple of 16");
+  dim3 grid(N / 128, M / 64);
+  gb10_k10_larger_wmma<<<grid, 128>>>(
       M, N, K, reinterpret_cast<const __half *>(A),
       reinterpret_cast<const __half *>(B), reinterpret_cast<__half *>(C));
 }
