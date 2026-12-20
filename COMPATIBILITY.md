@@ -11,7 +11,7 @@
 | `4_optim` | Chapter 6 — optimization | Preserve GEMV, LayerNorm, Softmax, TopK and GEMM variants; benchmark on GB10 | **Core examples tested on GB10:** GEMV 5/5, LayerNorm 3/3, Softmax 5/5, TopK 3/3 default correctness; GEMM K0–K13 28/28 exact-input smoke checks and numerical/performance experiments to 1024³. Not an exhaustive size/configuration matrix |
 | `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS / WMMA | Separate GB10 baseline runner without Hopper headers | **GB10 baseline verified (2026-12-20):** original cuBLAS K7 and explicitly labeled Chapter 6 WMMA K8 replacement pass 2/2 checks at both 256³ and 512³; original Chapter 7 K8 added to GB10 runner for independent test (not yet verified) |
 | `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Preserve originals; design SM121-specific conceptual equivalents | **Original K9–K12 blocked as-is** by Hopper-specific WGMMA; separately labeled GB10 cooperative-WMMA K9 analogue validated on actual GB10 at 256³ and 512³ (2026-12-20). K10 larger-tile GB10 WMMA analogue validated at 256³, 512³ and 1024³ (15/15 checks across five paths); K11 cp.async double-buffered GB10 WMMA analogue hardware-validated at 256³, 512³, and 1024³ (2026-12-20); K12 128×256 double-buffered WMMA analogue verified on GB10 at 256³, 512³, and 1024³ (21/21 total checks across seven paths) |
-| `6_flash` | Chapter 8 — Flash Attention | Rebuild, validate, benchmark and profile | unverified |
+| `6_flash` | Chapter 8 — Flash Attention | Preserve original naive and WMMA FA; add separate SM121 accuracy runner | **Source-only GB10 runner added:** originals compile via independent SM121 PyTorch extensions; numerical validation and hardware timings pending |
 | `7_quant` | Chapter 9 — quantization | Build and validate all nine independent examples | unverified |
 | `8_distributed` | Chapter 10 — multi-GPU | Document need for 2+ GPUs and ARM64 MPI dependencies | **Hardware-limited:** single DGX Spark cannot validate multi-GPU path |
 | `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 examples and add SM121 equivalents | **Architecture-specific / unverified** |
@@ -418,3 +418,36 @@ from earlier normal-benchmark runs, not from this `--ptxas` run.
 with Nsight Compute (where supported); the current resource
 measurements alone cannot attribute the K12 slowdown to occupancy.
 Original Hopper WGMMA/TMA K9–K12 remain architecture-incompatible.
+
+## Chapter 8 — original Flash Attention checkpoint (source-only, 2026-12-20)
+
+The original Chapter 8 contains `6_flash/kernels/naive.cu`
+(three stages QK^T / softmax / SV, explicit N² score scratch)
+and `6_flash/kernels/fa.cu` (16×16 WMMA, online softmax,
+FP16 internal computations). The original `6_flash/main.py`
+sets `TORCH_CUDA_ARCH_LIST = "9.0"` and is not the GB10 runner.
+
+New `6_flash/gb10/run.py` compiles the **unchanged** kernel and
+binding pairs separately under SM121, comparing both with a
+PyTorch FP32 noncausal attention reference on identical inputs.
+Original naive FP32 uses atol=rtol=1e-4; original WMMA FA uses
+atol=rtol=5e-3 to allow FP16 internal computation.
+Correctness checks must pass before CUDA-event timing.
+
+```bash
+python 6_flash/gb10/run.py --kernel naive --seq-len 32
+python 6_flash/gb10/run.py --kernel fa --seq-len 32
+python 6_flash/gb10/run.py --seq-len 64
+python 6_flash/gb10/run.py --seq-len 64 --batch-size 2 --heads 2
+```
+
+This first step does **not** rewrite or assert correctness of the
+original FA. Its eight warps may write overlapping shared WMMA
+outputs; successful numerical tests do not establish race freedom.
+Full `forward` timings include PyTorch allocation and FP32-to-FP16
+conversions, and naive scratch `cudaMalloc`/`cudaFree`; they do
+not represent isolated device-kernel execution.
+
+**Status: source-only; no SM121 build or numerical results yet.**
+If original FA fails, preserve it and create an explicitly labeled
+GB10-specific corrected kernel in a later PR.
