@@ -48,9 +48,32 @@ check against an FP32 reference (`atol=0.005, rtol=0.005`) must
 pass before performance is measured. Raw-pointer CUDA-event timing
 excludes compilation but includes Python/extension dispatch.
 
-**Status:** source-only implementation. K10 has **not yet compiled,
-passed accuracy checks, or been benchmarked** on the user's actual GB10.
-The original Hopper WGMMA K10 remains unsupported as-is.
+**Status: validated on NVIDIA GB10 (SM121), 2026-12-20.**
+K10 compiled and passed elementwise FP32-reference checks at
+256³, 512³ and 1024³. Across the five implementations and
+three sizes, **15/15 numerical checks passed**. The original
+Hopper WGMMA K10 remains unsupported as-is.
+
+### Measured K10 results
+
+| GEMM shape | K9 GB10 median | K10 GB10 median | K9 throughput | K10 throughput |
+| --- | ---: | ---: | ---: | ---: |
+| 256³ | 18.66 µs | **28.36 µs** | 1.799 TFLOPS | 1.183 TFLOPS |
+| 512³ | 43.08 µs | **54.36 µs** | 6.231 TFLOPS | 4.938 TFLOPS |
+| 1024³ | 193.48 µs | **143.69 µs** | 11.099 TFLOPS | 14.945 TFLOPS |
+
+At 1024³, K10 provides **1.35× throughput** relative to K9 while
+preserving FP32-accumulated numerical precision; at 256³ and 512³,
+K9 remains faster. K10's relative RMSE versus the FP32 reference is
+0.000207286, 0.0002071334 and 0.0002076602 at the respective
+sizes—equivalent to cuBLAS at the tested FP16 output precision.
+The original book's FP16-accumulated K8 reaches **21.315 TFLOPS**
+at 1024³ but with higher relative RMSE (0.001180992).
+
+These are warmed-up CUDA-event results, not Nsight counter or
+instruction-level measurements. K10 also modifies output staging;
+we cannot attribute the performance crossover exclusively to tile
+size without a controlled experiment or profiler results.
 
 ---
 
