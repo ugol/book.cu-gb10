@@ -14,7 +14,7 @@ The GB10 runner now includes **three** independent paths:
 | --- | --- | --- | --- |
 | `kernel_7_raw` | Original Chapter 7 cuBLAS baseline | FP32 | Validated on GB10 |
 | `kernel_8_raw` | GB10-compatible Chapter 6 WMMA replacement | FP32 | Validated on GB10 |
-| `kernel_8_original_raw` | **Original Chapter 7 K8**, unchanged device implementation from `kernels/8_wmma.cuh` | **FP16** | **Pending GB10 run** |
+| `kernel_8_original_raw` | **Original Chapter 7 K8**, unchanged device implementation from `kernels/8_wmma.cuh` | **FP16** | **Validated on GB10 at 256³ and 512³** |
 
 The original K8 uses 128×128 block tiles with 256 CUDA threads/block,
 shared-memory operand staging and FP16 WMMA accumulator fragments.
@@ -32,7 +32,27 @@ python 5_tensor_cores/gb10/run.py --size 512
 
 All three implementations will be measured after correctness checks.
 The original Hopper WGMMA exercises remain excluded from this runner.
-**No original-K8 GB10 performance or correctness results are claimed yet.**
+**Original-K8 GB10 results (2026-12-20):** the book's unchanged
+128×128-tiled FP16-accumulated WMMA kernel compiled successfully and
+passed correctness checks at both tested sizes.
+
+| Shape | Original cuBLAS K7 | GB10 WMMA replacement | Original WMMA K8 |
+| --- | ---: | ---: | ---: |
+| 256³ | 7.637 TFLOPS | 5.375 TFLOPS | 1.622 TFLOPS |
+| 512³ | 43.736 TFLOPS | 10.877 TFLOPS | 6.936 TFLOPS |
+| 256³ relative RMSE | 0.0002072858 | 0.000207286 | 0.0006061868 |
+| 512³ relative RMSE | 0.0002071334 | 0.0002071334 | 0.0008431571 |
+
+**6/6 numerical checks passed**. Unlike the two FP32-accumulated
+paths, original K8 uses FP16 accumulation and is not expected to
+match FP32 precision. The data proves correctness within tested
+numerical limits at these sizes; it does not prove broad shape support
+or optimized performance.
+
+**Next Chapter 7 work:** the original Hopper-specific WGMMA K9–K12
+still cannot execute as-is on SM121. Their GB10 alternatives should
+be separate and clearly labeled rather than modifying the original
+PTX or renaming WMMA as WGMMA.
 
 ---
 
