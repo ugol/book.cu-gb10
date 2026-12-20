@@ -379,3 +379,42 @@ cost, compiler scheduling, or other generated-code differences.
 The optional `--ptxas` compiler report and Nsight counter analysis
 remain **not yet run/reported**, so no register/spill/stall claims
 are supported.
+
+## Chapter 7 SM121 ptxas resource evidence (2026-12-20)
+
+The user compiled the complete Chapter 7 GB10 extension with
+`python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-gb10 --ptxas`.
+The compiler used `-gencode=arch=compute_121,code=sm_121`,
+`-O3` and `-Xptxas=-v`. The output reported:
+
+| Device kernel | Registers/thread | Static shared memory | Spill stores | Spill loads |
+| --- | ---: | ---: | ---: | ---: |
+| `gemm_wmma_fp32` (GB10 K8 replacement) | 40 | 4,096 B | 0 B | 0 B |
+| `gb10_k9_cooperative_wmma` | 63 | 32,768 B | 0 B | 0 B |
+| `gb10_k10_larger_wmma` | 96 | 28,672 B | 0 B | 0 B |
+| `gb10_k11_sync_control_wmma` | 96 | 28,672 B | 0 B | 0 B |
+| `gb10_k11_double_buffered_wmma` | 100 | 28,672 B | 0 B | 0 B |
+| `gb10_k12_max_tiles_wmma` | **162** | 32,768 B | 0 B | 0 B |
+| original `gemm_wmma_tiled<...>` (K8) | 66 | 40,960 B | 0 B | 0 B |
+
+All kernels reported 0 B stack frames. K11 uses 100 × 128 =
+12,800 registers/block before allocation granularity; K12 uses
+162 × 256 = 41,472 registers/block before allocation granularity
+(**3.24× K11**). K12 also uses 62% more registers/thread.
+Higher block-level register demand may reduce active-block/warp
+occupancy, but the report **does not directly measure occupancy**.
+The **zero reported spills** rule out *compiler-reported register
+spill traffic* in these builds, not all other local-memory behavior
+or memory bottlenecks.
+
+For the diagnostic build, the selected K11 async run passed its
+1024³ numerical check (relative RMSE 0.0002076602) and measured
+**61.54 µs / 34.894 TFLOPS**, consistent with prior runs.
+The compilation included every kernel; only K11 async was executed
+in this invocation, so K12 performance in this section comes
+from earlier normal-benchmark runs, not from this `--ptxas` run.
+
+**Further study:** hardware active-warp/occupancy and stall profiling
+with Nsight Compute (where supported); the current resource
+measurements alone cannot attribute the K12 slowdown to occupancy.
+Original Hopper WGMMA/TMA K9–K12 remain architecture-incompatible.
