@@ -1,4 +1,4 @@
-## GB10 Chapter 7 K11 — double-buffered asynchronous copies (pending)
+## GB10 Chapter 7 K11 — double-buffered asynchronous copies (validated)
 
 The original book's K11 adds Hopper **TMA-based asynchronous loads**
 to WGMMA. The GB10 version is a **separate SM121 educational analogue**,
@@ -56,11 +56,30 @@ against FP32 reference **before** its warmed-up CUDA-event benchmark.
 The original K8 uses a separately documented FP16-accumulation
 numerical guard.
 
-**Status: source implementation only**. K11 has not been compiled,
-verified numerically, or profiled on actual GB10; a successful build
-alone will not prove useful overlap. Nsight counters can be used after
-numerical validation to investigate latency and asynchronous copy
-behavior. Native Hopper WGMMA/TMA remain unsupported on SM121.
+**Status: validated on NVIDIA DGX Spark GB10 (SM121), 2026-12-20.**
+K11 compiled and passed accuracy checks at 256³, 512³ and 1024³.
+**18/18 checks passed** across K7, both K8 paths, K9, K10 and K11.
+Native Hopper WGMMA/TMA remain unsupported on SM121.
+
+### K11 measured performance
+
+| GEMM size | K10 median | K11 median | K10 throughput | K11 throughput |
+| --- | ---: | ---: | ---: | ---: |
+| 256³ | 28.44 µs | **10.32 µs** | 1.180 TFLOPS | **3.252 TFLOPS** |
+| 512³ | 52.56 µs | **16.46 µs** | 5.108 TFLOPS | **16.309 TFLOPS** |
+| 1024³ | 143.69 µs | **61.80 µs** | 14.946 TFLOPS | **34.750 TFLOPS** |
+
+K11 uses FP32 WMMA accumulators and produces FP16 output; its
+relative RMSE against the FP32 reference was 0.000207286,
+0.0002071334 and 0.0002076602 for the respective sizes, matching
+cuBLAS at the reported output precision. The K11/K10 throughput
+speedup reaches **2.33× at 1024³** and **3.19× at 512³**.
+
+These benchmarks establish the end-to-end K11 kernel's improvement,
+not the *isolated* benefit of cp.async overlap. K11 also changes
+BK=64 to BK=32 and stages memory differently. To attribute the
+gain scientifically, benchmark a matched synchronous BK=32 control
+and inspect Nsight counters. The original Hopper K11 stays blocked.
 
 ---
 
