@@ -77,7 +77,31 @@ examples as successful.
 - There is no causal masking, backward pass, dropout, variable
   sequence-length testing or claimed H100-versus-GB10 speedup here.
 
-**Status (2026-12-20): source-only, not yet compiled or numerically
-validated on GB10.** Preserve both originals until tested. If the
-original FA fails validation or CUDA race checking, add a separate,
-clearly named GB10 fix rather than silently modifying book sources.
+**Status (2026-12-20): both original implementations compiled and passed numerical checks on GB10 for the three shapes below.** Race freedom and broader-size correctness remain unverified. Keep both original sources unchanged.
+
+## Chapter 8 original kernels: GB10 hardware validation (2026-12-20)
+
+The user compiled and ran the **unchanged** naive FP32 and FP16/WMMA
+online-softmax Flash Attention paths on NVIDIA GB10 (SM121).
+All **6/6 numerical checks passed** across four invocations.
+
+| Shape (B,H,N,D) | Kernel | Max abs error | Relative RMSE | Forward median |
+| --- | --- | ---: | ---: | ---: |
+| 1,1,32,64 | Original naive FP32 | 2.235174e-08 | 1.138107e-07 | 25.22 µs |
+| 1,1,32,64 | Original FA WMMA | 1.977757e-05 | 0.0002127341 | 27.38 µs |
+| 1,1,64,64 | Original naive FP32 | 2.235174e-08 | 1.927016e-07 | 35.05 µs |
+| 1,1,64,64 | Original FA WMMA | 1.342478e-05 | 0.0002190142 | 74.48 µs |
+| 2,2,64,64 | Original naive FP32 | 2.235174e-08 | 1.684339e-07 | 114.57 µs |
+| 2,2,64,64 | Original FA WMMA | 1.773424e-05 | 0.000242546 | 74.54 µs |
+
+For B=2,H=2,N=64,D=64, the original Flash Attention forward is
+~**1.54× faster** than original naive. For B=H=1,N=64,D=64,
+the original naive is ~**2.12× faster**. These measurements reflect
+the original wrappers including memory allocation, FP32↔FP16
+conversion, and CUDA launches; they are **not device-only** timings.
+
+These smoke checks validate the original outputs at small sizes on
+the given data, **not race freedom, wider head dimensions, backward
+support, masks, or general performance**. In particular, the
+original FA kernel's shared WMMA fragments require an independent
+race check. The original source files have not been modified.
