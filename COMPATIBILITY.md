@@ -10,7 +10,7 @@
 | `3_transformer` | Chapter 5 — Transformer | Compile inference/training extensions for SM121, test parity and training | **Verified core paths:** 228/228 forward/backward parity checks, 6/6 gradient-stride checks; matched 100-step training and inference smoke passed |
 | `4_optim` | Chapter 6 — optimization | Preserve GEMV, LayerNorm, Softmax, TopK and GEMM variants; benchmark on GB10 | **Core examples tested on GB10:** GEMV 5/5, LayerNorm 3/3, Softmax 5/5, TopK 3/3 default correctness; GEMM K0–K13 28/28 exact-input smoke checks and numerical/performance experiments to 1024³. Not an exhaustive size/configuration matrix |
 | `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS / WMMA | Separate GB10 baseline runner without Hopper headers | **GB10 baseline verified (2026-12-20):** original cuBLAS K7 and explicitly labeled Chapter 6 WMMA K8 replacement pass 2/2 checks at both 256³ and 512³; original Chapter 7 K8 added to GB10 runner for independent test (not yet verified) |
-| `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Preserve originals; design SM121-specific conceptual equivalents | **Original K9–K12 blocked as-is** by Hopper-specific WGMMA; separately labeled GB10 cooperative-WMMA K9 analogue validated on actual GB10 at 256³ and 512³ (2026-12-20). K10 larger-tile GB10 WMMA analogue validated at 256³, 512³ and 1024³ (15/15 checks across five paths); K11 cp.async double-buffered GB10 WMMA analogue hardware-validated at 256³, 512³, and 1024³ (2026-12-20); K12 128×256 double-buffered WMMA analogue implemented in source only (pending hardware tests) |
+| `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Preserve originals; design SM121-specific conceptual equivalents | **Original K9–K12 blocked as-is** by Hopper-specific WGMMA; separately labeled GB10 cooperative-WMMA K9 analogue validated on actual GB10 at 256³ and 512³ (2026-12-20). K10 larger-tile GB10 WMMA analogue validated at 256³, 512³ and 1024³ (15/15 checks across five paths); K11 cp.async double-buffered GB10 WMMA analogue hardware-validated at 256³, 512³, and 1024³ (2026-12-20); K12 128×256 double-buffered WMMA analogue verified on GB10 at 256³, 512³, and 1024³ (21/21 total checks across seven paths) |
 | `6_flash` | Chapter 8 — Flash Attention | Rebuild, validate, benchmark and profile | unverified |
 | `7_quant` | Chapter 9 — quantization | Build and validate all nine independent examples | unverified |
 | `8_distributed` | Chapter 10 — multi-GPU | Document need for 2+ GPUs and ARM64 MPI dependencies | **Hardware-limited:** single DGX Spark cannot validate multi-GPU path |
@@ -271,10 +271,10 @@ BK changes from 64 to 32 and memory staging differs. No profiler
 counter analysis or matched synchronous-BK32 control has yet
 measured the overlap benefit.
 
-## Chapter 7 K12 GB10 maximum-tile analogue (source-only)
+## Chapter 7 K12 GB10 maximum-tile analogue (validated on GB10, 2026-12-20)
 
 New `5_tensor_cores/gb10/k12_max_tiles_wmma.cuh` is a
-**separate, unverified SM121 educational analogue** of original
+**separate, hardware-validated SM121 educational analogue** of original
 Hopper K12. It keeps the original K12's 128×256 output tile, but
 uses eight warp-level WMMA warps and double-buffered
 `cp.async.cg.shared.global` staging at BK=16 instead of Hopper
@@ -300,6 +300,30 @@ python 5_tensor_cores/gb10/run.py --size 1024 --iters 5
 python 5_tensor_cores/gb10/run.py --size 1024 --kernel 12-gb10
 ```
 
-**Status: source-only; K12 has not yet been compiled, numerically
-validated or benchmarked on GB10.** All original Hopper WGMMA/TMA
-K9–K12 kernels remain untouched and unsupported as-is on SM121.
+**Status: verified on DGX Spark GB10 (SM121).** K12 compiled and
+passed strict FP32-reference elementwise checks at all three tested
+sizes. Across the seven Chapter 7 GB10 benchmark paths and the
+256³, 512³, and 1024³ cases, **21/21 numerical checks passed**.
+The original Hopper WGMMA/TMA K9–K12 kernels remain untouched
+and architecture-incompatible on SM121.
+
+| Size | K7 cuBLAS | K8 GB10 FP32 | Original K8 FP16 | K9 GB10 | K10 GB10 | K11 GB10 | K12 GB10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 256³ TFLOPS | 7.840 | 5.386 | 1.621 | 1.798 | 1.180 | 3.255 | **1.533** |
+| 512³ TFLOPS | 43.965 | 10.872 | 6.941 | 6.232 | 5.037 | 15.906 | **6.995** |
+| 1024³ TFLOPS | 64.035 | 10.215 | 21.325 | 11.534 | 14.153 | 34.771 | **30.178** |
+
+K12 median times: 21.88 µs (256³), 38.38 µs (512³), and
+71.16 µs (1024³). K11 remained faster, with corresponding medians
+10.31 µs, 16.88 µs, and 61.76 µs. At 1024³ K11 delivered
+**1.15×** K12 throughput; at 512³ the difference was **2.27×**.
+K12 relative RMSE versus the FP32 reference:
+0.000207286 (256³), 0.0002071334 (512³), and 0.0002076602
+(1024³), matching K11 and cuBLAS within the reported precision.
+
+The larger K12 tile is not a single-variable change from K11:
+warp count doubles, BK changes from 32 to 16, and accumulator
+count per warp rises from 8 to 16. Register pressure, occupancy,
+and copy/synchronization effects require ptxas and Nsight
+profiling before identifying a bottleneck. This verifies tested
+paths, **not** unrestricted shapes or Hopper WGMMA compatibility.

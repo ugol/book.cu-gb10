@@ -1,4 +1,4 @@
-## GB10 Chapter 7 K12 — maximum-tile WMMA analogue (unverified)
+## GB10 Chapter 7 K12 — maximum-tile WMMA analogue (validated)
 
 The book's original K12 uses Hopper WGMMA/TMA with a 128×256×64
 block tile. Its original files remain **untouched** and cannot be
@@ -6,7 +6,7 @@ compiled for GB10 SM121 as-is. The GB10-specific
 `gb10/k12_max_tiles_wmma.cuh` preserves the **128×256 output tile**
 but uses warp-level WMMA and per-thread `cp.async` instead.
 
-| Parameter | K11 GB10, verified | K12 GB10, pending |
+| Parameter | K11 GB10, verified | K12 GB10, verified |
 | --- | --- | --- |
 | Output tile | 64×128 | **128×256** |
 | Warps/block | 4 | **8** |
@@ -48,9 +48,34 @@ with `atol=rtol=0.005` before recording warmed-up CUDA-event timings.
 For compiler resource details, build with `-Xptxas=-v` and inspect
 register count and spill loads/stores; compare with K11.
 
-**Status: source-only; not yet compiled, validated or measured on
-GB10.** This is an instructional WMMA analogue, not native Hopper
-WGMMA/TMA, and does not establish parity with the original K12.
+**Status: validated on NVIDIA DGX Spark GB10 (SM121), 2026-12-20.**
+K12 compiled and passed numerical checks at 256³, 512³ and 1024³.
+Across seven implementations, **21/21 numerical checks passed**.
+This is warp-level WMMA, not native Hopper WGMMA/TMA.
+
+### Measured K11 versus K12
+
+| GEMM shape | K11 median | K12 median | K11 TFLOPS | K12 TFLOPS |
+| --- | ---: | ---: | ---: | ---: |
+| 256³ | 10.31 µs | **21.88 µs** | 3.255 | 1.533 |
+| 512³ | 16.88 µs | **38.38 µs** | 15.906 | 6.995 |
+| 1024³ | 61.76 µs | **71.16 µs** | 34.771 | 30.178 |
+
+K12 FP32-reference relative RMSE: 0.000207286 (256³),
+0.0002071334 (512³), and 0.0002076602 (1024³); matches
+K11 and cuBLAS at tested output precision. K11 is **1.15×**
+faster at 1024³ and **2.27×** faster at 512³.
+
+K12 may suffer higher register demand (16 vs 8 accumulator
+fragments per warp), reduced occupancy, different K-panel depth,
+or scheduling overhead. These remain untested explanations:
+benchmark results alone do not identify a bottleneck. Use
+`-Xptxas=-v` and Nsight Compute for resource/stall analysis.
+
+**Chapter 7 GB10 adapted paths:** original K7/K8 and GB10
+educational analogues K9–K12 all compiled and passed at the three
+tested matrix sizes. Original Hopper WGMMA/TMA K9–K12 remain
+incompatible as-is with SM121.
 
 ---
 
