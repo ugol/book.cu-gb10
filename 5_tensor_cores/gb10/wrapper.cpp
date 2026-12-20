@@ -4,6 +4,7 @@
 
 void gb10_ch7_cublas(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C);
 void gb10_ch7_wmma(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C);
+void gb10_ch7_original_wmma(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C);
 
 static void check_dims(int M, int N, int K) {
   TORCH_CHECK(M > 0 && N > 0 && K > 0, "positive GEMM dimensions required");
@@ -25,7 +26,17 @@ void kernel_8_raw(int M, int N, int K,
                 reinterpret_cast<at::Half *>(B), reinterpret_cast<at::Half *>(C));
 }
 
+void kernel_8_original_raw(int M, int N, int K,
+                           uint64_t A, uint64_t B, uint64_t C) {
+  check_dims(M, N, K);
+  gb10_ch7_original_wmma(
+      M, N, K, reinterpret_cast<at::Half *>(A),
+      reinterpret_cast<at::Half *>(B), reinterpret_cast<at::Half *>(C));
+}
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
   m.def("kernel_7_raw", &kernel_7_raw, "Chapter 7 cuBLAS FP32-accumulated GEMM");
   m.def("kernel_8_raw", &kernel_8_raw, "GB10 WMMA FP32-accumulated replacement");
+  m.def("kernel_8_original_raw", &kernel_8_original_raw,
+        "Original Chapter 7 WMMA FP16-accumulated GEMM");
 }

@@ -6,6 +6,36 @@
 > on GB10; it is **not** a validation of the original Chapter 7 K8.
 > The Chapter 7 GB10 baseline runner has now **compiled and passed on actual GB10 hardware** at 256³ and 512³.
 
+## Testing the book's original WMMA K8 on GB10
+
+The GB10 runner now includes **three** independent paths:
+
+| Runner function | Implementation | Accumulator | Status |
+| --- | --- | --- | --- |
+| `kernel_7_raw` | Original Chapter 7 cuBLAS baseline | FP32 | Validated on GB10 |
+| `kernel_8_raw` | GB10-compatible Chapter 6 WMMA replacement | FP32 | Validated on GB10 |
+| `kernel_8_original_raw` | **Original Chapter 7 K8**, unchanged device implementation from `kernels/8_wmma.cuh` | **FP16** | **Pending GB10 run** |
+
+The original K8 uses 128×128 block tiles with 256 CUDA threads/block,
+shared-memory operand staging and FP16 WMMA accumulator fragments.
+Unlike the replacement, its accumulated sums are rounded in FP16.
+It is intentionally checked against the same random-input FP32
+reference with separate, weaker (but explicit) FP16 error limits
+(relative RMSE ≤ 0.03 and maximum absolute error ≤ 0.05 for the
+runner's scaled random input). The FP32-accumulated paths retain
+their strict elementwise tolerance.
+
+```bash
+python 5_tensor_cores/gb10/run.py --size 256
+python 5_tensor_cores/gb10/run.py --size 512
+```
+
+All three implementations will be measured after correctness checks.
+The original Hopper WGMMA exercises remain excluded from this runner.
+**No original-K8 GB10 performance or correctness results are claimed yet.**
+
+---
+
 ## Running the initial GB10 Chapter 7 exercises
 
 From the repository root, with the ARM64 CUDA-enabled PyTorch environment:
