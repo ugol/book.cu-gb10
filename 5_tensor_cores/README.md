@@ -1,3 +1,39 @@
+### GB10 Chapter 7: confirmed compiler resource usage (2026-12-20)
+
+A real DGX Spark SM121 `--ptxas` run compiled every Chapter 7 GB10
+device kernel and reported the following resources:
+
+| Kernel | Registers/thread | Shared memory | Spill loads/stores |
+| --- | ---: | ---: | ---: |
+| GB10 K8 replacement | 40 | 4 KiB | 0 / 0 |
+| K9 cooperative WMMA | 63 | 32 KiB | 0 / 0 |
+| K10 large tile | 96 | 28 KiB | 0 / 0 |
+| K11 synchronous control | 96 | 28 KiB | 0 / 0 |
+| K11 `cp.async` | **100** | 28 KiB | 0 / 0 |
+| K12 maximum tiles | **162** | 32 KiB | 0 / 0 |
+| Original Chapter 7 K8 | 66 | 40 KiB | 0 / 0 |
+
+All reported stack frames were 0 B. K12's register demand per CTA
+is 162×256 = **41,472**, versus K11's 100×128 = **12,800**
+(before register-allocation granularity), or **3.24×**.
+This supports register pressure as a plausible occupancy constraint
+for K12. **No register spills were reported**; the measured K12
+slowdown cannot be blamed on observed compiler spills. Active
+occupancy and stall causes remain unmeasured.
+
+The diagnostic invocation of K11 async at 1024³ passed numerical
+validation and achieved **61.54 µs / 34.894 TFLOPS**.
+The `--ptxas` build compiled all kernel variants but executed
+only the selected K11 kernel. Other timing comparisons come from
+the previous non-diagnostic benchmarks.
+
+The next diagnostic step, if profiling is available on GB10,
+is to measure K11/K12 active warps, occupancy and relevant
+stall counters using Nsight Compute before attributing the
+difference to a specific bottleneck.
+
+---
+
 ## GB10 Chapter 7 controlled K11 comparison (validated)
 
 A new `gb10/k11_sync_control.cuh` isolates the K11 experiment better
