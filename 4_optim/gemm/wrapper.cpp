@@ -16,6 +16,8 @@ void runKernel8(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C, int 
 void runKernel9(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C, int *DB);
 void runKernel10(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C, int *DB);
 void runKernel11(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C, int *DB);
+void runKernel12(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C, int *DB);
+void runKernel13(int M, int N, int K, at::Half *A, at::Half *B, at::Half *C, int *DB);
 
 void validate_inputs(torch::Tensor A, torch::Tensor B) {
     TORCH_CHECK(A.is_cuda(), "A must be a CUDA tensor");
@@ -236,8 +238,44 @@ void kernel_11_raw(int M, int N, int K, uint64_t A_ptr, uint64_t B_ptr,
                 reinterpret_cast<at::Half *>(C_ptr), nullptr);
 }
 
+torch::Tensor kernel_12(torch::Tensor A, torch::Tensor B) {
+    validate_inputs(A, B);
+    TORCH_CHECK(A.dim() == 2 && B.dim() == 2, "GEMM requires 2D matrices");
+    int M = A.size(0), K = A.size(1), N = B.size(1);
+    TORCH_CHECK(B.size(0) == K, "Incompatible matrix dimensions");
+    auto C = torch::empty({M, N}, torch::dtype(torch::kFloat16).device(A.device()));
+    runKernel12(M, N, K, A.data_ptr<at::Half>(), B.data_ptr<at::Half>(),
+                  C.data_ptr<at::Half>(), nullptr);
+    return C;
+}
+
+void kernel_12_raw(int M, int N, int K, uint64_t A_ptr, uint64_t B_ptr,
+                     uint64_t C_ptr) {
+    runKernel12(M, N, K, reinterpret_cast<at::Half *>(A_ptr),
+                  reinterpret_cast<at::Half *>(B_ptr),
+                  reinterpret_cast<at::Half *>(C_ptr), nullptr);
+}
+
+torch::Tensor kernel_13(torch::Tensor A, torch::Tensor B) {
+    validate_inputs(A, B);
+    TORCH_CHECK(A.dim() == 2 && B.dim() == 2, "GEMM requires 2D matrices");
+    int M = A.size(0), K = A.size(1), N = B.size(1);
+    TORCH_CHECK(B.size(0) == K, "Incompatible matrix dimensions");
+    auto C = torch::empty({M, N}, torch::dtype(torch::kFloat16).device(A.device()));
+    runKernel13(M, N, K, A.data_ptr<at::Half>(), B.data_ptr<at::Half>(),
+                  C.data_ptr<at::Half>(), nullptr);
+    return C;
+}
+
+void kernel_13_raw(int M, int N, int K, uint64_t A_ptr, uint64_t B_ptr,
+                     uint64_t C_ptr) {
+    runKernel13(M, N, K, reinterpret_cast<at::Half *>(A_ptr),
+                  reinterpret_cast<at::Half *>(B_ptr),
+                  reinterpret_cast<at::Half *>(C_ptr), nullptr);
+}
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
-    m.def("kernel_0", &kernel_0, "cuBLAS GEMM (BF16)");
+    m.def("kernel_0", &kernel_0, "cuBLAS GEMM (FP16, FP32 accumulation)");
     m.def("kernel_1", &kernel_1, "Naive GEMM");
     m.def("kernel_2", &kernel_2, "GMEM Coalescing");
     m.def("kernel_3", &kernel_3, "Shared Memory Blocking");
@@ -249,6 +287,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("kernel_9", &kernel_9, "Vectorized 64x64 BK=8");
     m.def("kernel_10", &kernel_10, "Vectorized 64x64 BK=32");
     m.def("kernel_11", &kernel_11, "Vectorized 64x64 BK=64");
+    m.def("kernel_12", &kernel_12, "Vectorized 64x64 BK32 FP32 accumulator");
+    m.def("kernel_13", &kernel_13, "WMMA Tensor Core FP32 accumulator");
     m.def("kernel_0_raw", &kernel_0_raw, "cuBLAS raw pointer entry point");
     m.def("kernel_1_raw", &kernel_1_raw, "Naive raw pointer entry point");
     m.def("kernel_2_raw", &kernel_2_raw, "GMEM Coalescing raw pointer entry point");
@@ -261,4 +301,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("kernel_9_raw", &kernel_9_raw, "Vectorized 64x64 BK=8 raw entry point");
     m.def("kernel_10_raw", &kernel_10_raw, "Vectorized 64x64 BK=32 raw entry point");
     m.def("kernel_11_raw", &kernel_11_raw, "Vectorized 64x64 BK=64 raw entry point");
+    m.def("kernel_12_raw", &kernel_12_raw, "FP32 SIMT raw pointer entry point");
+    m.def("kernel_13_raw", &kernel_13_raw, "WMMA Tensor Core raw pointer entry point");
 }
