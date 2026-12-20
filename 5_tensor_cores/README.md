@@ -1,3 +1,59 @@
+## GB10 Chapter 7 K10 analogue — larger cooperative WMMA tiles
+
+The original Chapter 7 K10 uses Hopper-specific WGMMA with larger tiles.
+On GB10 SM121 we provide a **separate educational analogue** in
+`gb10/k10_larger_wmma.cuh`; original Hopper source is unchanged.
+
+Compared with the GB10 K9 analogue:
+
+| Property | K9 GB10 analogue | K10 GB10 analogue |
+| --- | --- | --- |
+| Output tile | 64×64 | **64×128** |
+| Cooperative warps | 4 (128 threads) | 4 (128 threads) |
+| K panel depth | 64 | 64 |
+| Output per warp | 32×32 | **32×64** |
+| WMMA 16×16 accumulators per warp | 4 | **8** |
+| Inputs/output | FP16 | FP16 |
+| Accumulation | FP32 | FP32 |
+| Shared A panel | 8 KiB | 8 KiB |
+| Shared B panel | 8 KiB | 16 KiB |
+
+K10 also differs from K9 in **output staging**: instead of keeping a
+full FP32 output tile in shared memory, it uses independent 16×16 FP32
+scratch for each warp, converts each finished accumulator fragment to
+FP16 and stores directly into global C. This keeps total static shared
+memory around 28 KiB, avoiding a large 32 KiB full output scratch plus
+operand panels. Because of the output-staging difference, K9-versus-K10
+is **not** a strictly single-variable tile-size experiment.
+
+It uses synchronous CTA operand staging and warp-level WMMA;
+**no Hopper WGMMA/TMA instructions or asynchronous pipeline**.
+The kernel requires positive M divisible by 64, N divisible by 128,
+and K divisible by 16; the final BK=64 reduction tile is zero padded.
+
+### Run and benchmark on DGX Spark
+
+```bash
+cd ~/src/book.cu-gb10
+source pyenv/bin/activate
+python 5_tensor_cores/gb10/run.py --size 256
+python 5_tensor_cores/gb10/run.py --size 512
+python 5_tensor_cores/gb10/run.py --size 1024 --iters 5
+python 5_tensor_cores/gb10/run.py --size 512 --kernel 10-gb10
+```
+
+By default the runner compares K7, both K8 implementations, K9, and
+K10 on **identical random FP16 operands**. For K10, a strict elementwise
+check against an FP32 reference (`atol=0.005, rtol=0.005`) must
+pass before performance is measured. Raw-pointer CUDA-event timing
+excludes compilation but includes Python/extension dispatch.
+
+**Status:** source-only implementation. K10 has **not yet compiled,
+passed accuracy checks, or been benchmarked** on the user's actual GB10.
+The original Hopper WGMMA K10 remains unsupported as-is.
+
+---
+
 ## GB10 Chapter 7 K9 analogue — cooperative warp-level WMMA (pending)
 
 The original Chapter 7 K9 uses **Hopper-only WGMMA and TMA** to
