@@ -10,7 +10,7 @@
 | `3_transformer` | Chapter 5 — Transformer | Compile inference/training extensions for SM121, test parity and training | **Verified core paths:** 228/228 forward/backward parity checks, 6/6 gradient-stride checks; matched 100-step training and inference smoke passed |
 | `4_optim` | Chapter 6 — optimization | Preserve GEMV, LayerNorm, Softmax, TopK and GEMM variants; benchmark on GB10 | **Core examples tested on GB10:** GEMV 5/5, LayerNorm 3/3, Softmax 5/5, TopK 3/3 default correctness; GEMM K0–K13 28/28 exact-input smoke checks and numerical/performance experiments to 1024³. Not an exhaustive size/configuration matrix |
 | `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS / WMMA | Separate GB10 baseline runner without Hopper headers | **GB10 baseline verified (2026-12-20):** original cuBLAS K7 and explicitly labeled Chapter 6 WMMA K8 replacement pass 2/2 checks at both 256³ and 512³; original Chapter 7 K8 added to GB10 runner for independent test (not yet verified) |
-| `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Preserve originals; design SM121-specific conceptual equivalents | **Blocked as-is** by Hopper-specific WGMMA instructions; alternatives not implemented or validated |
+| `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Preserve originals; design SM121-specific conceptual equivalents | **Original K9–K12 blocked as-is** by Hopper-specific WGMMA; separately labeled GB10 cooperative-WMMA K9 analogue implemented in source, not yet validated. K10–K12 analogues pending |
 | `6_flash` | Chapter 8 — Flash Attention | Rebuild, validate, benchmark and profile | unverified |
 | `7_quant` | Chapter 9 — quantization | Build and validate all nine independent examples | unverified |
 | `8_distributed` | Chapter 10 — multi-GPU | Document need for 2+ GPUs and ARM64 MPI dependencies | **Hardware-limited:** single DGX Spark cannot validate multi-GPU path |
@@ -119,3 +119,26 @@ python 5_tensor_cores/gb10/run.py --size 512
 and performance of **original** Chapter 7 K8 remain unverified
 on GB10 until the two runs are reported. Original Hopper WGMMA
 K9–K12 remain blocked as-is.
+
+## Chapter 7 K9 GB10 analogue (source-only, 2026-12-20)
+
+The original Hopper WGMMA K9 cannot execute on SM121 as-is.
+The new `5_tensor_cores/gb10/k9_cooperative_wmma.cuh` is an
+**SM121-targeted educational analogue**, not a port of its WGMMA/TMA
+instructions. It uses a 128-thread CTA (4 warps) to cooperatively load
+64×64 FP16 A and B panels into shared memory. Four independent warp-level
+WMMA computations collectively cover each 64×64 output tile, with
+FP32 accumulation and one FP16 output rounding.
+
+```bash
+python 5_tensor_cores/gb10/run.py --size 256
+python 5_tensor_cores/gb10/run.py --size 512
+python 5_tensor_cores/gb10/run.py --size 512 --kernel 9-gb10
+```
+
+The runner validates against an FP32 reference before recording
+CUDA-event timings. The two original book baselines and GB10
+replacement remain available for comparison. **K9 analogue is
+unverified on hardware** pending the first user-run compilation,
+accuracy and benchmark output. Original Hopper K9–K12 remain blocked
+on SM121; K10–K12 analogues have not been implemented.

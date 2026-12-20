@@ -1,4 +1,4 @@
-"""GB10 Chapter 7: original cuBLAS K7, GB10 WMMA replacement and original K8.
+"""GB10 Chapter 7: K7 cuBLAS, K8 WMMA versions, K9 GB10 cooperative analogue.
 
 Run from repository root:
   python 5_tensor_cores/gb10/run.py --size 256
@@ -21,6 +21,8 @@ from torch.utils.cpp_extension import load
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", type=int, default=256)
+    parser.add_argument("--kernel", choices=("all", "7", "8", "8-original", "9-gb10"),
+                        default="all", help="Select one implementation or compare all")
     parser.add_argument("--iters", type=int, default=20)
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--warmup", type=int, default=5)
@@ -52,11 +54,21 @@ def main():
     out = torch.empty((n, n), device="cuda", dtype=torch.float16)
     params = (n, n, n, a.data_ptr(), b.data_ptr(), out.data_ptr())
 
-    for kernel, name, fn_name, fp32_accum in [
+    implementations = [
         (7, "original chapter cuBLAS", "kernel_7_raw", True),
         (8, "GB10 WMMA replacement", "kernel_8_raw", True),
         (8, "original chapter WMMA", "kernel_8_original_raw", False),
-    ]:
+        (9, "GB10 cooperative WMMA analogue (not WGMMA)",
+         "kernel_9_gb10_raw", True),
+    ]
+    selectors = {"7": "kernel_7_raw", "8": "kernel_8_raw",
+                 "8-original": "kernel_8_original_raw",
+                 "9-gb10": "kernel_9_gb10_raw"}
+    if args.kernel != "all":
+        implementations = [item for item in implementations
+                           if item[2] == selectors[args.kernel]]
+    passed = 0
+    for kernel, name, fn_name, fp32_accum in implementations:
         fn = getattr(ext, fn_name)
         out.fill_(float("nan"))
         fn(*params)
@@ -77,6 +89,7 @@ def main():
                 f"K{kernel} {name}: FP16 accumulation error too large "
                 f"(relative RMSE={rel_rmse:.6g}, max_abs={max_abs:.6g})"
             )
+        passed += 1
         print(f"PASS K{kernel} ({name}): max_abs={max_abs:.7g}, "
               f"RMSE={rmse:.7g}, rel_RMSE={rel_rmse:.7g}", flush=True)
 
@@ -99,7 +112,7 @@ def main():
               f"range=[{min(samples):.5f},{max(samples):.5f}] ms, "
               f"{tflops:.3f} TFLOPS", flush=True)
 
-    print("Chapter 7 GB10: 3/3 numerical checks passed")
+    print(f"Chapter 7 GB10: {passed}/{len(implementations)} numerical checks passed")
 
 
 if __name__ == "__main__":

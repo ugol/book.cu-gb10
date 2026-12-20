@@ -6,6 +6,7 @@
 #include "../kernels/all_kernels.cuh"
 #include "../kernels/7_cublas_tc.cuh"
 #include "../kernels/8_wmma.cuh"
+#include "k9_cooperative_wmma.cuh"
 #include "../../4_optim/gemm/kernels/13_wmma_fp32.cuh"
 
 void gb10_ch7_cublas(int M, int N, int K,
@@ -36,6 +37,19 @@ void gb10_ch7_original_wmma(int M, int N, int K,
   dim3 grid((N + BN - 1) / BN, (M + BM - 1) / BM);
   dim3 block(256);
   gemm_wmma_tiled<16, 16, 16><<<grid, block>>>(
+      M, N, K, reinterpret_cast<const __half *>(A),
+      reinterpret_cast<const __half *>(B), reinterpret_cast<__half *>(C));
+}
+
+// GB10 K9 analogue: cooperative 4-warp WMMA CTA, 64x64 output tile.
+// This is NOT a native WGMMA or TMA implementation.
+void gb10_ch7_k9_cooperative(int M, int N, int K,
+                              at::Half *A, at::Half *B, at::Half *C) {
+  TORCH_CHECK(M > 0 && N > 0 && K > 0 &&
+                  M % 64 == 0 && N % 64 == 0 && K % 16 == 0,
+              "GB10 K9 requires M,N multiples of 64, K multiple of 16");
+  dim3 grid(N / 64, M / 64);
+  gb10_k9_cooperative_wmma<<<grid, 128>>>(
       M, N, K, reinterpret_cast<const __half *>(A),
       reinterpret_cast<const __half *>(B), reinterpret_cast<__half *>(C));
 }

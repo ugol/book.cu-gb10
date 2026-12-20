@@ -1,3 +1,47 @@
+## GB10 Chapter 7 K9 analogue — cooperative warp-level WMMA (pending)
+
+The original Chapter 7 K9 uses **Hopper-only WGMMA and TMA** to
+compute a 64×64 output tile with a 128-thread warp group. On GB10
+SM121 the original device code is preserved and **not executed**.
+The GB10-specific `gb10/k9_cooperative_wmma.cuh` is a *conceptual
+analogue*, not an instruction-for-instruction replacement.
+
+The analogue uses four warps (128 threads) per CTA to cooperate on a
+64×64 output tile. All threads stage 64×64 FP16 A and B panels into
+shared memory, synchronize, and each warp computes its own 32×32
+region using four 16×16×16 **warp-level WMMA** operations. FP32
+accumulators remain live across K panels; results are rounded once
+to FP16 at output. There is **no** Hopper WGMMA, TMA, asynchronous
+pipeline, or warp-group-level MMA instruction in this implementation.
+
+- Requirement: positive M,N multiples of 64, K multiple of 16
+  (trailing K panel zero-padded to the next multiple of 64).
+- Inputs and output: contiguous row-major FP16 matrices.
+- Validation: compare to the FP32 matrix-product reference with
+  `torch.allclose(atol=0.005, rtol=0.005)` *before* timing.
+- The previous K7 and K8 implementations remain available for
+  apples-to-apples measurements on identical inputs.
+
+From the repository root:
+
+```bash
+source pyenv/bin/activate
+python 5_tensor_cores/gb10/run.py --size 256
+python 5_tensor_cores/gb10/run.py --size 512
+python 5_tensor_cores/gb10/run.py --size 512 --kernel 9-gb10
+```
+
+All four benchmark paths are run by default: original cuBLAS K7,
+GB10 FP32 WMMA K8 replacement, original FP16 WMMA K8, and new
+cooperative FP32 WMMA K9 analogue. `--kernel 9-gb10` isolates the
+last path; the original Hopper K9–K12 are still excluded.
+
+**Status:** source changes only. New K9 analogue has not yet been
+compiled or numerically validated on the Spark; do not treat this
+as successful porting of Hopper WGMMA.
+
+---
+
 > **DGX Spark / GB10 (SM121) port status:** the original Chapter 7 K9–K12
 > use Hopper-specific WGMMA and are not directly executable on GB10.
 > A separate, correctness-first GB10 bootstrap runs original chapter K7
