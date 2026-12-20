@@ -328,7 +328,7 @@ and copy/synchronization effects require ptxas and Nsight
 profiling before identifying a bottleneck. This verifies tested
 paths, **not** unrestricted shapes or Hopper WGMMA compatibility.
 
-## K11 synchronous-load control / compiler resource diagnostics (source-only)
+## K11 synchronous-load control / compiler resource diagnostics (validated 2026-12-20)
 
 `5_tensor_cores/gb10/k11_sync_control.cuh` adds a **matched
 BK=32, 64×128-output, four-warp, double-buffered** control
@@ -354,9 +354,28 @@ check before benchmarking. `--ptxas` compiles with
 `-Xptxas=-v` and verbose output, using a distinct extension module
 name so compilation is not skipped by an existing non-diagnostic build.
 
-**Status:** source changes only. The new synchronous control has not
-been compiled or tested on actual GB10. Existing K11/K12 correctness
-and performance figures are unaffected. A control comparison can
-estimate the end-to-end impact of async staging (versus ordinary
-loads), but does not independently prove load/compute overlap or
-attribute individual stall causes without GPU profiling.
+**Status: validated on NVIDIA DGX Spark GB10 (SM121).** The new
+synchronous BK=32 control compiled and passed accuracy checks at
+256³, 512³ and 1024³. **24/24 numerical checks passed** across
+eight implementations and all three tested sizes.
+
+| Shape | K11 async median | K11 sync-control median | Async TFLOPS | Sync TFLOPS | Async speedup |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 256³ | 10.31 µs | 18.51 µs | 3.255 | 1.813 | **1.80×** |
+| 512³ | 16.50 µs | 34.42 µs | 16.273 | 7.798 | **2.09×** |
+| 1024³ | 64.41 µs | 105.75 µs | 33.341 | 20.306 | **1.64×** |
+
+Both K11 variants share the FP32-reference relative RMSE:
+0.000207286 (256³), 0.0002071334 (512³), and 0.0002076602
+(1024³), matching the cuBLAS and other FP32-accumulated
+WMMA paths within reported precision. The K11 async strategy
+outperformed conventional synchronous loads at all three tested
+sizes under this matched geometry and reduction depth.
+
+These results demonstrate an end-to-end performance benefit from
+the async-copy implementation under the tested conditions.
+They do **not** isolate transfer/computation overlap from instruction
+cost, compiler scheduling, or other generated-code differences.
+The optional `--ptxas` compiler report and Nsight counter analysis
+remain **not yet run/reported**, so no register/spill/stall claims
+are supported.
