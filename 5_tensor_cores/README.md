@@ -1,3 +1,59 @@
+## GB10 Chapter 7 K12 — maximum-tile WMMA analogue (unverified)
+
+The book's original K12 uses Hopper WGMMA/TMA with a 128×256×64
+block tile. Its original files remain **untouched** and cannot be
+compiled for GB10 SM121 as-is. The GB10-specific
+`gb10/k12_max_tiles_wmma.cuh` preserves the **128×256 output tile**
+but uses warp-level WMMA and per-thread `cp.async` instead.
+
+| Parameter | K11 GB10, verified | K12 GB10, pending |
+| --- | --- | --- |
+| Output tile | 64×128 | **128×256** |
+| Warps/block | 4 | **8** |
+| Output per warp | 32×64 | **64×64** |
+| FP32 WMMA accumulators per warp | 8 | **16** |
+| BK / K-panel depth | 32 | **16** |
+| Input buffers | Two, `cp.async` | Two, `cp.async` |
+| Shared memory/block | 28 KiB | **32 KiB** |
+| Inputs / accumulation / output | FP16 / FP32 / FP16 | FP16 / FP32 / FP16 |
+
+Eight warps cooperate to stage 128×16 A and 16×256 B panels into
+shared memory, double-buffered to permit prefetching the next panel
+while the current panel is used by WMMA. Each warp independently
+computes a 64×64 C region, and a warp-private 16×16 FP32 scratch
+is reused to convert results to FP16 at the final store.
+
+The 16 FP32 WMMA accumulators per warp may impose significant
+**register pressure** and lead to spills or lower occupancy.
+This is intentional as an educational resource-limit experiment:
+the larger tile is not guaranteed to be faster than K11. K11 uses
+BK=32, so the benchmark changes output-tile size, warp count and
+reduction depth—not just one parameter.
+
+The initial kernel supports only contiguous row-major FP16 operands:
+positive M divisible by 128, N divisible by 256, K divisible by 16.
+It is intended for sizes 256³, 512³ and 1024³.
+
+```bash
+cd ~/src/book.cu-gb10
+source pyenv/bin/activate
+python 5_tensor_cores/gb10/run.py --size 256
+python 5_tensor_cores/gb10/run.py --size 512
+python 5_tensor_cores/gb10/run.py --size 1024 --iters 5
+python 5_tensor_cores/gb10/run.py --size 1024 --kernel 12-gb10
+```
+
+The runner validates numerical output against the FP32 GEMM reference
+with `atol=rtol=0.005` before recording warmed-up CUDA-event timings.
+For compiler resource details, build with `-Xptxas=-v` and inspect
+register count and spill loads/stores; compare with K11.
+
+**Status: source-only; not yet compiled, validated or measured on
+GB10.** This is an instructional WMMA analogue, not native Hopper
+WGMMA/TMA, and does not establish parity with the original K12.
+
+---
+
 ## GB10 Chapter 7 K11 — double-buffered asynchronous copies (validated)
 
 The original book's K11 adds Hopper **TMA-based asynchronous loads**
