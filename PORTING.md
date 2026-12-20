@@ -1,54 +1,227 @@
 # Porting *CUDA for LLMs* to NVIDIA DGX Spark
 
-## Scope
+**Status: 20 December 2026.** The port has verified GB10
+execution paths through Chapter 8 (Flash Attention); remaining
+chapters and architecture-specific instructions are tracked in
+[COMPATIBILITY.md](COMPATIBILITY.md).
 
-Target: Linux/AArch64, NVIDIA GB10 (SM121), single local GPU, unified system memory.
+## Scope and principles
 
-Keep the upstream example tree and its original teaching order. The port is not a rewrite in C23/PTX, and does not change benchmark parameters solely to produce larger speedup numbers.
+Target: Linux/AArch64, NVIDIA GB10 (SM121), one DGX Spark GPU
+with unified system memory.
 
-## Development workflow
+Keep the upstream example tree and its original teaching order.
+Retain original book kernels intact when they are architecture-specific,
+and add a clearly named SM121 analogue rather than presenting a
+different programming model as a direct instruction-level port.
+Do not change benchmark parameters solely to produce larger speedup
+numbers. A compiled source file is **not hardware validated** until
+the corresponding tests have run successfully on the Spark.
+
+Use the following status vocabulary:
+
+- **Verified on GB10**: actual GB10 compilation and numerical
+  testing were reported, for the explicit shapes and conditions.
+- **Source-only / unverified**: implementation exists but hasn't
+  passed a GB10 runtime test.
+- **Hardware-limited**: the demonstration requires other hardware
+  or architecture-specific features not available on one Spark.
+
+## Environment and build workflow
 
 ```bash
 git clone https://github.com/ugol/book.cu-gb10.git
 cd book.cu-gb10
+
 bash gb10/check-environment.sh
 make -C gb10 info
+nvidia-smi
+nvcc --version
+
 make -C 0_vecadd NVCC_FLAGS='-O2 -arch=sm_121' run
 make -C 1_naive run
 ```
 
-For Python extensions, use a CUDA-enabled AArch64 PyTorch build that recognizes the GPU. An installed `nvcc` does not guarantee that the Python environment has a working CUDA PyTorch build. Run `nvidia-smi`, `nvcc --version` and `python3 -c 'import torch; print(torch.cuda.get_device_capability())'` before comparing measurements.
+For the verified Python extension runner configuration:
 
-### Native versus GB10 architecture flags
+```bash
+source pyenv/bin/activate  # if this local venv exists
+python -c 'import torch; print(torch.__version__, torch.cuda.get_device_capability())'
 
-`-arch=sm_121` is used here as an explicit target. The CUDA toolkit must support that architecture. For code already portable across generations, build against GB10 without modifying its algorithm. For architecture-specific PTX, verify instruction compatibility separately.
+# SM121 PyTorch extension builds:
+export TORCH_CUDA_ARCH_LIST=12.1
+export MAX_JOBS=2
+```
 
-### Hardware dependencies
+A CUDA-enabled **AArch64 PyTorch** build that recognizes SM121
+is required for PyTorch extensions; `nvcc` alone is not enough.
+The verified Spark environment used CUDA 13.x, Python 3.12
+and PyTorch with CUDA support. Follow existing per-chapter scripts
+for C++20 and CUDA compiler flags. `-arch=sm_121` requires
+toolkit support for SM121, and architecture-specific PTX
+must be checked separately.
 
-- **Hopper WGMMA:** Requires dedicated algorithm/instruction replacement; no literal flag substitution.
-- **CUTLASS FP4 SM100a:** Preserve the original and provide an SM121-appropriate alternative in a separate location.
-- **Chapter 10 NCCL/MPI multi-GPU:** Not executable as a multi-GPU exercise on one DGX Spark. Preserve source, explain how to test on a multi-GPU machine, and remove hardcoded x86 paths only as part of a separately validated port.
+## Verified progression
 
-## Testing checklist
+| Book chapter | Folder | Tested on GB10 | Notes |
+| --- | --- | --- | --- |
+| 2 — Basics | `0_vecadd/` | 3/3 tests | CUDA fundamentals |
+| 3 — Naive primitives | `1_naive/` | 8/8 programs | Executables in `1_naive/bin/` |
+| 4 — MNIST | `2_mnist/` | v1–v5 trained 10 epochs | v2/v3 use CPU implementations |
+| 5 — Transformer | `3_transformer/` | 228/228 forward/backward checks; 6/6 gradient-stride; 100-step training and inference smoke | GB10 PyTorch C++/CUDA extensions |
+| 6 — Optimization | `4_optim/` | GEMM K0–K13 28/28 exact-input checks; GEMV 5/5, LayerNorm 3/3, Softmax 5/5, TopK 3/3 | Not an exhaustive size/configuration matrix |
+| 7 — Tensor Cores | `5_tensor_cores/` | 24/24 across eight paths and three shapes | Original K7/K8 plus separately labeled GB10 WMMA analogues K9–K12 and K11 sync control |
+| 8 — Flash Attention | `6_flash/` | 12/12 across initial and larger sequence tests | Original naive/WMMA FA compile and pass numeric checks; race check outstanding |
+| 9 — Quantization | `7_quant/` | Unverified | Next instructional chapter |
+| 10 — Distributed | `8_distributed/` | Hardware-limited | Multi-GPU exercise requires multiple GPUs |
+| 11 — CUTLASS | `9_cutlass/` | Unverified / architecture-specific | Provide SM121-appropriate alternatives where necessary |
 
-For each executable:
-1. Build on a real DGX Spark.
-2. Run reference/correctness tests on at least two sizes.
-3. Compare output to original reference (or CPU) within documented tolerances.
-4. Run warmups; use CUDA events for kernel timing and wall time for end-to-end.
-5. Repeat measurements and record toolchain and clocks/thermal constraints.
-6. Update `COMPATIBILITY.md`.
+See the [GB10 project README](README_GB10.md)
+for quick-start commands and representative performance measurements.
 
-See the book's appendix B and the original source READMEs for example-specific commands.
+## Chapter 7 — architecture-specific Tensor Cores
+
+The upstream Hopper **WGMMA/TMA** implementations K9–K12
+are preserved but are incompatible with SM121 as written.
+The GB10 implementation adds **warp-level WMMA** educational
+counterparts in `5_tensor_cores/gb10/`. These illustrate
+related concepts without pretending that Hopper WGMMA or
+TMA instructions execute on the GB10.
+
+The GB10 Chapter 7 runner exposes original cuBLAS K7,
+original WMMA K8, an FP32-accumulated WMMA K8 replacement,
+GB10 WMMA K9–K12, and a matched K11 synchronous-load control.
+The tested square GEMM sizes were 256³, 512³ and 1024³.
+
+```bash
+python 5_tensor_cores/gb10/run.py --size 256
+python 5_tensor_cores/gb10/run.py --size 512
+python 5_tensor_cores/gb10/run.py --size 1024 --iters 5
+```
+
+### Asynchronous staging control and compiler resources
+
+K11 uses 64×128 output tiles, four warps, BK=32,
+double-buffered shared input panels, per-thread `cp.async`,
+and FP32 WMMA accumulation. The `11-sync` comparison uses
+the same tiles, BK, warps and double-buffer geometry but
+conventional synchronous global-to-shared loads.
+
+```bash
+python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-gb10
+python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-sync
+python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-gb10 --ptxas
+```
+
+At the tested shapes, K11 async was **1.80×, 2.09× and
+1.64× faster** than the synchronous control (256³, 512³,
+1024³). This measures the practical benefit of the complete
+async-staging implementation; it does not isolate actual
+copy/compute overlap from instruction selection or scheduling.
+
+The SM121 `ptxas` report showed K11 async using **100
+registers/thread**, K11 sync **96**, and K12 **162**, with
+zero compiler-reported spills for these builds. K12 uses
+128×256 output tiles and eight warps, which increases its
+per-block register demand. Active occupancy and stalls
+have **not** been measured. Do not equate high register
+counts with proven spilling or a diagnosed bottleneck.
+
+## Chapter 8 — original Flash Attention
+
+The unchanged `6_flash/kernels/naive.cu` implementation
+uses three stages and materializes an N×N score matrix.
+The unchanged `6_flash/kernels/fa.cu` implements tiled
+online-softmax attention with 16×16 WMMA. The original
+`6_flash/main.py` hardcodes `TORCH_CUDA_ARCH_LIST="9.0"`,
+so use the separate SM121 runner:
+
+```bash
+python 6_flash/gb10/run.py --kernel naive --seq-len 32
+python 6_flash/gb10/run.py --kernel fa --seq-len 32
+python 6_flash/gb10/run.py --seq-len 64 --batch-size 2 --heads 2
+
+python 6_flash/gb10/run.py --seq-len 128
+python 6_flash/gb10/run.py --seq-len 256
+python 6_flash/gb10/run.py --seq-len 512
+```
+
+The runner uses deterministic contiguous FP32 inputs in
+`[B,H,N,D]`, a PyTorch FP32 noncausal attention reference,
+and strict shape/finite/allclose checks **before** timing.
+
+Reported GB10 validation: **12/12 numerical checks passed**
+across six tested configurations. Original WMMA FA remains
+numerically accurate at N=128, 256 and 512 but is
+**3.76×, 4.68× and 6.26× slower**, respectively, than the
+original naive path for B=H=1 and D=64.
+
+Attention timings currently include the original PyTorch
+forward-wrapper overhead, input dtype conversions and
+scratch allocation, not isolated device-kernel execution.
+The original FA kernel's WMMA shared-memory behavior
+has **not** been independently race checked. A numerical
+PASS is not evidence that concurrent stores are race-free.
+
+**Proposed next experiment:** create a separately labeled GB10
+Flash Attention kernel that launches one block per query tile
+instead of iterating all query tiles inside one block per head.
+Keep online softmax, validate against a common FP32 reference,
+and report full forward and device-kernel-only times separately.
+
+## Hardware constraints and remaining chapters
+
+- **Hopper WGMMA/TMA:** preserve original code; an SM121
+  WMMA/cp.async analogue is not a literal port.
+- **SM100/SM100a CUTLASS examples:** preserve original
+  FP4/TCGen05-specific implementations and supply explicitly
+  labeled SM121-compatible alternatives where supported.
+- **Chapter 10 NCCL/MPI multi-GPU:** one DGX Spark cannot
+  validate a multi-GPU demonstration. Preserve source;
+  test on additional GPUs and audit AArch64 dependency paths
+  before claiming support.
+- **Chapter 9 quantization:** still awaiting GB10 build,
+  numerical validation and performance assessment.
+
+## Testing and review checklist
+
+For every independently runnable path:
+
+1. Build on a **real** DGX Spark using the intended SM121
+   toolkit and CUDA-enabled Python environment.
+2. Run reference/correctness tests on at least two sizes,
+   keeping expected dtypes and layout explicit.
+3. Enforce documented absolute/relative tolerances and
+   check shapes and finite outputs; do not time failed kernels.
+4. Distinguish CUDA device-kernel measurements from
+   end-to-end wrapper timing, especially when allocations,
+   copies or conversions occur in the wrapper.
+5. Warm up and repeat measurements; record medians,
+   sample ranges, exact shapes, compiler flags and relevant
+   GPU/toolchain information.
+6. Run sanitizer/race checks for kernels with cooperative
+   shared-memory access. Numerical correctness is not a
+   substitute for synchronization verification.
+7. For performance claims, capture `ptxas` registers,
+   static shared memory and spill data; use profiling before
+   attributing bottlenecks to occupancy, bandwidth or stalls.
+8. Update `COMPATIBILITY.md`, the chapter README and
+   the GB10 overview with tested status versus hypotheses.
 
 ## Next milestones
 
-- Port chapters 2 and 3, verifying all standalone programs.
-- Make Python extension code in chapters 4–6 build on ARM64.
-- Introduce SM121-specific Tensor Core implementations with correctness baselines.
-- Adapt Flash Attention and quantization.
-- Document unavailable multi-GPU demonstrations and CUTLASS alternatives.
+- Finish the Chapter 8 correctness/race investigation and
+  build a GB10-specific query-tile-parallel Flash Attention
+  implementation.
+- Validate Chapter 9's quantization examples on AArch64/SM121.
+- Add appropriate Chapter 11 CUTLASS alternatives.
+- Document and validate Chapter 10 distributed training only
+  on suitable multi-GPU hardware.
 
 ## Chapter 3 executable location
 
-The eight Chapter 3 executables now live in `1_naive/bin/`, avoiding conflicts with the source folders `transpose/`, `gemm/`, `softmax/`, etc. Run `make -C 1_naive run`, `make -C 1_naive run_gemm` or execute `./1_naive/bin/gemm` directly.
+The eight Chapter 3 executables live in `1_naive/bin/`,
+avoiding conflicts with source directories such as
+`transpose/`, `gemm/` and `softmax/`.
+Run `make -C 1_naive run`, `make -C 1_naive run_gemm`
+or execute `./1_naive/bin/gemm` directly.
