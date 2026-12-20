@@ -1,3 +1,34 @@
+> **DGX Spark / GB10 (SM121) port status:** the original Chapter 7 K9–K12
+> use Hopper-specific WGMMA and are not directly executable on GB10.
+> A separate, correctness-first GB10 bootstrap runs original chapter K7
+> (cuBLAS) plus an explicitly labeled replacement for chapter K8 (WMMA).
+> The replacement reuses the Chapter 6 WMMA kernel already validated
+> on GB10; it is **not** a validation of the original Chapter 7 K8.
+> The new Chapter 7 runner has **not yet been tested on hardware**.
+
+## Running the initial GB10 Chapter 7 exercises
+
+From the repository root, with the ARM64 CUDA-enabled PyTorch environment:
+
+```bash
+source pyenv/bin/activate
+python 5_tensor_cores/gb10/run.py --size 256
+python 5_tensor_cores/gb10/run.py --size 512 --iters 20
+```
+
+This runner JIT-compiles only the two compatible lesson paths for
+`sm_121`, **not** the Hopper WGMMA headers. It uses FP16 operands,
+FP32 accumulation and FP16 output; checks random FP16 GEMM results
+against FP32 matrix multiplication with elementwise tolerance before
+timing; and reports median warmed-up CUDA-event latency.
+
+The alternative WMMA kernel operates on positive matrix dimensions
+divisible by 16. The original K8 and original K9–K12 code is untouched.
+A complete Chapter 7 port will require independent original-K8
+validation and explicit SM121 replacements for the Hopper lessons.
+
+---
+
 # Chapter 7: Tensor Core Programming
 
 This chapter covers tensor core programming, moving beyond manual CUDA core optimizations to hardware-accelerated matrix operations.
