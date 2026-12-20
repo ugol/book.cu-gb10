@@ -431,13 +431,15 @@ The original WGMMA K9–K12 remain architecture-incompatible as-is.
 
 ## Testing the book's original WMMA K8 on GB10
 
-The GB10 runner now includes **three** independent paths:
+The original K8 verification milestone compared these **three** paths; the
+current GB10 runner also includes K9–K12 analogues and the K11
+synchronous control:
 
 | Runner function | Implementation | Accumulator | Status |
 | --- | --- | --- | --- |
 | `kernel_7_raw` | Original Chapter 7 cuBLAS baseline | FP32 | Validated on GB10 |
 | `kernel_8_raw` | GB10-compatible Chapter 6 WMMA replacement | FP32 | Validated on GB10 |
-| `kernel_8_original_raw` | **Original Chapter 7 K8**, unchanged device implementation from `kernels/8_wmma.cuh` | **FP16** | **Pending GB10 run** |
+| `kernel_8_original_raw` | **Original Chapter 7 K8**, unchanged device implementation from `kernels/8_wmma.cuh` | **FP16** | **Validated on GB10 at 256³ and 512³** |
 
 The original K8 uses 128×128 block tiles with 256 CUDA threads/block,
 shared-memory operand staging and FP16 WMMA accumulator fragments.
@@ -453,9 +455,20 @@ python 5_tensor_cores/gb10/run.py --size 256
 python 5_tensor_cores/gb10/run.py --size 512
 ```
 
-All three implementations will be measured after correctness checks.
-The original Hopper WGMMA exercises remain excluded from this runner.
-**No original-K8 GB10 performance or correctness results are claimed yet.**
+All three passed their initial correctness checks on real GB10 hardware.
+The original Hopper WGMMA/TMA exercises remain excluded from this runner,
+but separately labeled GB10 WMMA analogues K9–K12 have been validated.
+
+| Original-K8 verification | K7 cuBLAS | K8 GB10 FP32 | Original K8 FP16 |
+| --- | ---: | ---: | ---: |
+| 256³ throughput | 7.637 TFLOPS | 5.375 TFLOPS | 1.622 TFLOPS |
+| 512³ throughput | 43.736 TFLOPS | 10.877 TFLOPS | 6.936 TFLOPS |
+| 256³ relative RMSE | 0.0002072858 | 0.000207286 | 0.0006061868 |
+| 512³ relative RMSE | 0.0002071334 | 0.0002071334 | 0.0008431571 |
+
+**6/6 initial checks passed** across three kernels and two sizes.
+Original K8's FP16 accumulation gives greater error than the two
+FP32-accumulated baselines; the result passes the documented FP16 guard.
 
 ---
 
@@ -469,16 +482,19 @@ python 5_tensor_cores/gb10/run.py --size 256
 python 5_tensor_cores/gb10/run.py --size 512 --iters 20
 ```
 
-This runner JIT-compiles only the two compatible lesson paths for
-`sm_121`, **not** the Hopper WGMMA headers. It uses FP16 operands,
-FP32 accumulation and FP16 output; checks random FP16 GEMM results
-against FP32 matrix multiplication with elementwise tolerance before
-timing; and reports median warmed-up CUDA-event latency.
+The current runner JIT-compiles original cuBLAS K7 and WMMA K8,
+the GB10 FP32 WMMA K8 replacement, GB10 WMMA analogues K9–K12,
+and the matched K11 synchronous control for `sm_121`, **not**
+the Hopper WGMMA/TMA headers. FP16 operands/output are used,
+with FP32 accumulation in GB10 custom paths and FP16 accumulation
+in original K8. Every path checks numerical accuracy against the
+FP32 reference using an accumulation-appropriate tolerance
+before median warmed-up CUDA-event timings.
 
 The alternative WMMA kernel operates on positive matrix dimensions
-divisible by 16. The original K8 and original K9–K12 code is untouched.
-A complete Chapter 7 port will require independent original-K8
-validation and explicit SM121 replacements for the Hopper lessons.
+divisible by 16. The original K8 and Hopper K9–K12 source code is untouched.
+Original K8 validation and the separately labeled SM121 WMMA
+counterparts for K9–K12 have been completed for tested shapes.
 
 ### Measured DGX Spark results (2026-12-20)
 
@@ -491,8 +507,9 @@ Both passed the strict elementwise FP32-reference accuracy test at both
 sizes (**4/4 checks**). The 512³ reference relative RMSE was
 ~0.0002071334 for both. The GB10-specific adapter linking issue was
 fixed in PR #37; these tests verify the corrected extension loads.
-The benchmark covers the two isolated GB10 paths, **not** the original
-Chapter 7 WMMA K8 nor Hopper WGMMA K9–K12.
+This table is an **earlier two-kernel baseline**, before the original
+K8 and GB10 K9–K12 counterparts were added. It does not report
+later Chapter 7 benchmark results, which appear above.
 
 ---
 

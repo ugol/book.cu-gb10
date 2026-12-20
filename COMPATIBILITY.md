@@ -9,7 +9,7 @@
 | `2_mnist` | Chapter 4 — training | CUDA-enabled ARM64 PyTorch; run all five versions | **Verified on GB10:** versions v1–v5 trained 10 epochs; v2/v3 use CPU implementations and do not test CUDA |
 | `3_transformer` | Chapter 5 — Transformer | Compile inference/training extensions for SM121, test parity and training | **Verified core paths:** 228/228 forward/backward parity checks, 6/6 gradient-stride checks; matched 100-step training and inference smoke passed |
 | `4_optim` | Chapter 6 — optimization | Preserve GEMV, LayerNorm, Softmax, TopK and GEMM variants; benchmark on GB10 | **Core examples tested on GB10:** GEMV 5/5, LayerNorm 3/3, Softmax 5/5, TopK 3/3 default correctness; GEMM K0–K13 28/28 exact-input smoke checks and numerical/performance experiments to 1024³. Not an exhaustive size/configuration matrix |
-| `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS / WMMA | Separate GB10 baseline runner without Hopper headers | **GB10 baseline verified (2026-12-20):** original cuBLAS K7 and explicitly labeled Chapter 6 WMMA K8 replacement pass 2/2 checks at both 256³ and 512³; original Chapter 7 K8 added to GB10 runner for independent test (not yet verified) |
+| `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS / WMMA | Separate GB10 baseline runner without Hopper headers | **GB10 baseline verified (2026-12-20):** original cuBLAS K7 and explicitly labeled Chapter 6 WMMA K8 replacement pass 2/2 checks at both 256³ and 512³; original Chapter 7 K8 verified at 256³ and 512³ (6/6 checks across three implementations) |
 | `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Preserve originals; design SM121-specific conceptual equivalents | **Original K9–K12 blocked as-is** by Hopper-specific WGMMA; separately labeled GB10 cooperative-WMMA K9 analogue validated on actual GB10 at 256³ and 512³ (2026-12-20). K10 larger-tile GB10 WMMA analogue validated at 256³, 512³ and 1024³ (15/15 checks across five paths); K11 cp.async double-buffered GB10 WMMA analogue hardware-validated at 256³, 512³, and 1024³ (2026-12-20); K12 128×256 double-buffered WMMA analogue verified on GB10 at 256³, 512³, and 1024³ (21/21 total checks across seven paths) |
 | `6_flash` | Chapter 8 — Flash Attention | Preserve original naive/WMMA FA and test via separate SM121 runner | **Verified initial GB10 tests (2026-12-20):** original naive and original WMMA FA compiled; 12/12 numerical checks passed across six shapes (including N=128,256,512); race checks pending |
 | `7_quant` | Chapter 9 — quantization | Build and validate all nine independent examples | unverified |
@@ -65,10 +65,11 @@ not be confused with source-only changes or upstream compatibility.
 - Chapter 7: `5_tensor_cores/gb10/run.py` successfully compiled and ran on
   GB10. Original cuBLAS K7 and explicitly labeled GB10 WMMA replacement
   K8 passed **2/2 checks** at each of 256³ and 512³ (**4/4 total**),
-  with FP32-reference relative RMSE ~0.000207. Original Chapter 7 K8
-  and Hopper-specific WGMMA K9–K12 remain unverified/blocked.
+  with FP32-reference relative RMSE ~0.000207. The original Chapter 7 K8
+  was subsequently validated; native Hopper WGMMA/TMA K9–K12 remain
+  unsupported as-is on SM121 (see the later GB10 WMMA analogue results).
 
-### Chapter 7 verified baseline and next work
+### Chapter 7 initial baseline (historical comparison)
 
 ```bash
 cd book.cu-gb10
@@ -92,11 +93,12 @@ because the CUDA definition used `__half*` where the wrapper declared
 `at::Half*`; PR #37 corrected both exported signatures and the GB10
 runs above verify the resulting extension loads successfully.
 
-**Remaining Chapter 7 work:** test and adapt the *original* WMMA K8
-independently. Preserve original Hopper WGMMA K9–K12, which need
-SM121-specific analogues instead of flag substitution.
+**Subsequent Chapter 7 validation:** the original WMMA K8 was tested
+independently at 256³ and 512³; GB10-specific K9–K12 warp-level WMMA
+analogues were also implemented and validated. Preserve the native
+Hopper WGMMA/TMA sources separately: they do not execute as-is on SM121.
 
-## Original Chapter 7 K8 WMMA verification (pending)
+## Original Chapter 7 K8 WMMA verification (validated 2026-12-20)
 
 The existing GB10 baseline runner now additionally compiles the book's
 **unchanged** `5_tensor_cores/kernels/8_wmma.cuh` device implementation.
@@ -115,10 +117,24 @@ python 5_tensor_cores/gb10/run.py --size 256
 python 5_tensor_cores/gb10/run.py --size 512
 ```
 
-**Status:** source changes only. Compile, numerical correctness,
-and performance of **original** Chapter 7 K8 remain unverified
-on GB10 until the two runs are reported. Original Hopper WGMMA
-K9–K12 remain blocked as-is.
+**Status: original K8 source compiled and passed on actual GB10**
+at 256³ and 512³ without modifying the device implementation.
+Across K7 cuBLAS, K8 GB10 FP32 WMMA replacement and original K8,
+**all 6/6 numerical checks passed** for these shapes.
+
+| Shape | K7 original cuBLAS | K8 GB10 FP32 replacement | Original K8 FP16 accum. |
+| --- | ---: | ---: | ---: |
+| 256³ median | 4.39 µs (7.637 TFLOPS) | 6.24 µs (5.375 TFLOPS) | 20.69 µs (1.622 TFLOPS) |
+| 512³ median | 6.14 µs (43.736 TFLOPS) | 24.68 µs (10.877 TFLOPS) | 38.70 µs (6.936 TFLOPS) |
+| 256³ relative RMSE | 0.0002072858 | 0.000207286 | 0.0006061868 |
+| 512³ relative RMSE | 0.0002071334 | 0.0002071334 | 0.0008431571 |
+
+The original FP16-accumulated WMMA K8 has greater numerical error
+than FP32 accumulation but passes the separately documented tolerance.
+These measurements establish correctness for the tested sizes, not
+general tensor shapes or competitive performance. Hopper WGMMA/TMA
+K9–K12 still cannot execute as-is on SM121; separately labeled
+GB10 WMMA analogues are validated elsewhere in this ledger.
 
 ## Chapter 7 K9 GB10 analogue (validated on GB10, 2026-12-20)
 
