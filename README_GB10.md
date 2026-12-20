@@ -1,20 +1,149 @@
-# CUDA for LLMs — DGX Spark (GB10) adaptation
+# CUDA for LLMs — NVIDIA DGX Spark / GB10 adaptation
 
-This repository is a fork of [Infatoshi/book.cu](https://github.com/Infatoshi/book.cu), companion code for Elliot Arledge's *CUDA for LLMs*. The original lesson code is intentionally preserved.
+This repository is a fork of [Infatoshi/book.cu](https://github.com/Infatoshi/book.cu),
+companion code for Elliot Arledge's *CUDA for LLMs*. It retains the
+original teaching progression and sources. Port-specific code, runners,
+and tests are added separately where appropriate.
 
-**Target:** NVIDIA DGX Spark with GB10 GPU (SM121), Linux/AArch64.
+**Target:** NVIDIA DGX Spark, GB10 GPU (SM121), Linux/AArch64,
+CUDA 13.x, CUDA-enabled PyTorch, single GB10 GPU with unified memory.
 
-## Start here
+**Status (20 December 2026):** Chapters **2–7 have verified core
+GB10 execution paths**; Chapter **8 (Flash Attention) has both
+original implementations validated on tested inputs**.
+This is not a claim that every chapter feature, kernel shape,
+or performance path is universally supported.
+
+## Chapter-by-chapter progress
+
+| Chapter | Source directory | GB10 status |
+| --- | --- | --- |
+| 2 — CUDA basics | `0_vecadd/` | **Verified:** 3/3 standalone tests |
+| 3 — Naive primitives | `1_naive/` | **Verified:** 8/8 standalone programs; executables in `bin/` |
+| 4 — MNIST | `2_mnist/` | **Verified training:** v1–v5 for 10 epochs; v2/v3 are CPU examples |
+| 5 — Transformer | `3_transformer/` | **Verified core paths:** 228/228 forward/backward parity and 6/6 gradient-stride checks; matched 100-step training and inference smoke |
+| 6 — Optimization | `4_optim/` | **Verified examples:** GEMM K0–K13 (28/28 exact-input checks), GEMV 5/5, LayerNorm 3/3, Softmax 5/5, TopK 3/3 |
+| 7 — Tensor Cores | `5_tensor_cores/` | **Verified:** original cuBLAS K7 and WMMA K8; separate GB10 WMMA analogues K9–K12; matched K11 synchronous control; 24/24 checks across eight paths and three matrix sizes |
+| 8 — Flash Attention | `6_flash/` | **Verified initial paths:** unchanged original naive FP32 and WMMA Flash Attention; 12/12 checks across six tested configurations; race checking pending |
+| 9 — Quantization | `7_quant/` | Not yet validated on GB10 |
+| 10 — Distributed | `8_distributed/` | Multi-GPU lessons require more than one GPU; not testable end-to-end on one Spark |
+| 11 — CUTLASS | `9_cutlass/` | Architecture-specific examples pending SM121 alternatives and validation |
+
+See [COMPATIBILITY.md](COMPATIBILITY.md) for precise test coverage,
+architectural restrictions, measured performance and open questions.
+
+## Environment and quick start
 
 ```bash
+git clone https://github.com/ugol/book.cu-gb10.git
+cd book.cu-gb10
+
 bash gb10/check-environment.sh
 make -C gb10 info
+nvcc --version
+nvidia-smi
+
+# Activate your CUDA-enabled Python 3.12 environment if configured:
+source pyenv/bin/activate
+python -c 'import torch; print(torch.__version__, torch.cuda.get_device_capability())'
+
+# Chapters 2 and 3:
 make -C 0_vecadd NVCC_FLAGS='-O2 -arch=sm_121' run
-make -C 1_naive NVCC_FLAGS='-O2 -arch=sm_121 -I.' run
+make -C 1_naive run
 ```
 
-- [Porting instructions](PORTING.md)
-- [Per-chapter compatibility/status](COMPATIBILITY.md)
-- [Architecture-specific examples](gb10/README.md)
+For PyTorch extensions, the runner uses
+`TORCH_CUDA_ARCH_LIST=12.1` and `MAX_JOBS=2` by default.
+The Python environment must have a CUDA-enabled **AArch64** PyTorch
+build that recognizes the GB10 device. An installed CUDA toolkit
+alone is insufficient.
 
-**Important:** this is the starting foundation of the port, not a claim that the original examples have been tested or adapted fully. WGMMA and SM100-specific CUTLASS examples require replacement rather than just changing the compiler target; multi-GPU exercises require additional hardware.
+## Chapter 7 — Tensor Core validation
+
+```bash
+python 5_tensor_cores/gb10/run.py --size 256
+python 5_tensor_cores/gb10/run.py --size 512
+python 5_tensor_cores/gb10/run.py --size 1024 --iters 5
+
+# Compare the matched K11 asynchronous and synchronous designs:
+python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-gb10
+python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-sync
+
+# Compiler resource usage (registers, shared memory, spills):
+python 5_tensor_cores/gb10/run.py --size 1024 --kernel 11-gb10 --ptxas
+```
+
+On GB10, the K11 `cp.async` WMMA path reached **34.894 TFLOPS**
+at 1024³ in a diagnostic build, with FP16 inputs/output and FP32
+accumulation. In the matched experiment, K11 asynchronous
+staging outperformed the synchronous BK=32 control by
+**1.80× / 2.09× / 1.64×** at 256³ / 512³ / 1024³.
+
+The SM121 `ptxas` report showed **100 registers/thread**
+for K11 async versus **162 registers/thread** for the larger-tile
+K12, with **zero compiler-reported spills** in both.
+Higher register demand is a plausible constraint, not
+a measured occupancy bottleneck.
+
+**Architecture distinction:** The book's original Hopper
+WGMMA/TMA K9–K12 kernels are preserved and do **not** run
+on SM121 as written. The verified `5_tensor_cores/gb10/`
+K9–K12 examples are separately labeled educational
+**warp-level WMMA** counterparts, not literal Hopper ports.
+
+## Chapter 8 — Flash Attention validation
+
+```bash
+# Compare unchanged original naive and WMMA FA source kernels:
+python 6_flash/gb10/run.py --seq-len 32
+python 6_flash/gb10/run.py --seq-len 64 --batch-size 2 --heads 2
+python 6_flash/gb10/run.py --seq-len 128
+python 6_flash/gb10/run.py --seq-len 256
+python 6_flash/gb10/run.py --seq-len 512
+```
+
+Both original paths compiled for SM121 and passed their
+FP32-reference accuracy checks at the tested sizes
+(12/12 numerical checks across six configurations).
+For a single batch/head, D=64:
+
+| Sequence length | Original naive FP32 | Original WMMA Flash Attention |
+| --- | ---: | ---: |
+| 128 | 0.07094 ms | 0.26703 ms |
+| 256 | 0.21869 ms | 1.02309 ms |
+| 512 | 0.64400 ms | 4.02967 ms |
+
+These are **end-to-end forward-wrapper** CUDA-event timings,
+including allocations and any FP32/FP16 conversions.
+The original WMMA Flash Attention uses 16×16 tiling and
+online softmax; its query-tile scheduling limits available
+CTA parallelism for single-head inputs. Numerical correctness
+does **not** establish race freedom; CUDA Compute Sanitizer
+checks are still recommended before optimizing.
+
+See [6_flash/gb10/README.md](6_flash/gb10/README.md) for
+commands, tolerances, tested shapes and limitations.
+
+## Next steps
+
+1. Validate the original Flash Attention kernel's
+   shared-memory behavior with Compute Sanitizer.
+2. Develop a **separate GB10 Flash Attention implementation**
+   with one CTA per query tile and correctness checks against
+   a common PyTorch reference; preserve the original source.
+3. Continue to Chapter 9 quantization and Chapter 11
+   SM121-appropriate CUTLASS exercises.
+4. Retain the Chapter 10 distributed/multi-GPU examples
+   for a machine with multiple GPUs.
+
+## More documentation
+
+- [PORTING.md](PORTING.md) — approach, build/toolchain guidance, validation rules.
+- [COMPATIBILITY.md](COMPATIBILITY.md) — detailed chapter ledger and hardware results.
+- [gb10/README.md](gb10/README.md) — architecture-specific setup.
+- [Chapter 7 tensor core notes](5_tensor_cores/README.md).
+- [Chapter 8 GB10 notes](6_flash/gb10/README.md).
+
+The GB10 port is validated **incrementally**, not certified for
+all model sizes, alignment cases, dtypes, masks, race conditions,
+or hardware configurations.
