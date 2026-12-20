@@ -9,6 +9,7 @@
 #include "k9_cooperative_wmma.cuh"
 #include "k10_larger_wmma.cuh"
 #include "k11_async_wmma.cuh"
+#include "k12_max_tiles_wmma.cuh"
 #include "../../4_optim/gemm/kernels/13_wmma_fp32.cuh"
 
 void gb10_ch7_cublas(int M, int N, int K,
@@ -80,6 +81,20 @@ void gb10_ch7_k11_async(int M, int N, int K,
               "GB10 K11 requires M multiple of 64, N multiple of 128, K multiple of 32");
   dim3 grid(N / 128, M / 64);
   gb10_k11_double_buffered_wmma<<<grid, 128>>>(
+      M, N, K, reinterpret_cast<const __half *>(A),
+      reinterpret_cast<const __half *>(B), reinterpret_cast<__half *>(C));
+}
+
+// GB10 K12 analogue: 128x256 output tile, eight warps, BK=16,
+// double-buffered cp.async input, FP32 warp-level WMMA accumulation.
+// This is NOT the original Hopper WGMMA/TMA implementation.
+void gb10_ch7_k12_max_tiles(int M, int N, int K,
+                            at::Half *A, at::Half *B, at::Half *C) {
+  TORCH_CHECK(M > 0 && N > 0 && K > 0 &&
+                  M % 128 == 0 && N % 256 == 0 && K % 16 == 0,
+              "GB10 K12 requires M multiple of 128, N multiple of 256, K multiple of 16");
+  dim3 grid(N / 256, M / 128);
+  gb10_k12_max_tiles_wmma<<<grid, 256>>>(
       M, N, K, reinterpret_cast<const __half *>(A),
       reinterpret_cast<const __half *>(B), reinterpret_cast<__half *>(C));
 }
