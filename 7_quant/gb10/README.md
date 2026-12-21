@@ -119,3 +119,38 @@ quantization error metrics. They do **not** independently validate
 GPU outputs against CPU quantize/dequantize values, INT4 nibble
 packing, error bounds across edge cases, or production AWQ behavior.
 No device-only performance benchmark was performed.
+
+
+## Independent INT8 / packed-INT4 CPU oracle (next checkpoint; unverified)
+
+Unlike the earlier ten-program smoke runner, this test exercises the
+**original device kernels directly** and reads back both their
+quantized representation and dequantized FP32 output for independent
+CPU comparison. `test_quant.cu` includes the unchanged upstream
+`fp32_int8.cu` or `fp32_int4.cu` with the original demo `main`
+renamed at preprocessing time. No production/source kernel is edited.
+
+```bash
+python3 7_quant/gb10/test_quant.py             # Both INT8 and packed INT4
+python3 7_quant/gb10/test_quant.py --case int8
+python3 7_quant/gb10/test_quant.py --case int4
+```
+
+Each path checks 16 lengths:
+`1,2,3,7,31,32,33,255,256,257,511,512,513,1023,1024,1025`.
+The inputs deliberately include saturation, negative quantized
+values, half-way ties (round away from zero), and values just
+inside/outside representable limits. Scales are fixed binary
+fractions (INT8 = 0.125; INT4 = 0.25) to avoid confounding
+precision from scale estimation. A byte-for-byte comparison
+checks INT8 values and the actual **signed INT4 nibble packing**
+(upper nibble first, lower second, zero padding on odd sizes).
+FP32 dequantized outputs must be finite and match the independent
+CPU values to absolute difference ≤ 1e-6.
+
+The full test reports **32 checks across two variants × 16 sizes**
+if all pass. **Source-only at this stage**: the tests have not
+been compiled or run on a DGX Spark yet. They establish only the
+specified mathematical mapping and representation, not practical
+scale calibration, large workloads, precision across arbitrary
+scales, or production INT4 tensor-core acceleration.
