@@ -118,7 +118,10 @@ static void test_shape(Shape s) {
         expected_float[i] = static_cast<float>(q) * scales[k];
     }
 
-    float *din = nullptr, *dout = nullptr, *dscale = nullptr;
+    float *din = nullptr, *dout = nullptr;
+#if !defined(GB10_CASE_TENSOR)
+    float *dscale = nullptr;
+#endif
     int8_t *dq = nullptr;
     CUDA_OK(cudaMalloc(&din, static_cast<size_t>(n) * sizeof(float)));
     CUDA_OK(cudaMalloc(&dout, static_cast<size_t>(n) * sizeof(float)));
