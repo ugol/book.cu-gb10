@@ -55,6 +55,27 @@ nvcc tensor_add_3d.cu -o tensor_add_3d
 ./tensor_add_3d
 ```
 
+## GB10 unified-memory alternatives (additional exercises)
+
+DGX Spark shares physical memory between CPU and GPU. Two independent
+examples are available in [gb10/](gb10/README.md):
+
+- `gb10/vecadd_managed.cu` — `cudaMallocManaged`, no explicit copies.
+- `gb10/vecadd_system.cu` — ordinary `malloc` passed directly to
+  the kernel, guarded by `cudaDevAttrPageableMemoryAccess`.
+
+Build/run separately:
+
+```bash
+make -C 0_vecadd/gb10 run
+```
+
+These **do not replace** the original `malloc` + `cudaMalloc` +
+`cudaMemcpy` teaching examples. Both new examples check all results;
+hardware validation is still pending. The copies in the original
+programs remain necessary because their host and device arrays are
+distinct allocations, even on a shared-DRAM system.
+
 ## Quick Start
 
 ### Prerequisites
