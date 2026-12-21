@@ -777,3 +777,14 @@ runner configured `CUTLASS_ENABLE_TOOLS=OFF`.
 The runner now enables tools during configure but still builds only
 `79a_blackwell_geforce_nvfp4_bf16_gemm`, avoiding a full tools build.
 The revised build **has not yet been rerun on GB10**.
+
+
+**Initial 79a device run (2026-12-21):** the upstream binary was
+successfully built and launched on DGX Spark, but terminated with
+**SIGABRT (signal 6)** at M=N=K=1024, iterations=0.
+The prior wrapper used `subprocess.run(check=True)` with captured
+stdout/stderr, so it raised before printing the underlying error.
+This is a **runtime failure, not a correctness pass**; the cause
+has not yet been established. A diagnostic-only follow-up prints
+upstream output even on nonzero/signal termination and preserves
+strict `Disposition: Passed` checking. No kernel behavior altered.

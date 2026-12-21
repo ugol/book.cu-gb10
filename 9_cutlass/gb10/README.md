@@ -110,3 +110,30 @@ runner configured `CUTLASS_ENABLE_TOOLS=OFF`.
 The runner now enables tools during configure but still builds only
 `79a_blackwell_geforce_nvfp4_bf16_gemm`, avoiding a full tools build.
 The revised build **has not yet been rerun on GB10**.
+
+
+### First runtime result: SIGABRT, not yet validated
+
+After the `121a` and CUTLASS tools-header fixes, the upstream 79a
+binary built and launched on the real GB10. At M=N=K=1024 and
+`--iterations=0`, it terminated with **SIGABRT (signal 6)**.
+The original Python wrapper had captured stdout/stderr but used
+`check=True`, losing the actual diagnostic text. The updated
+runner prints all captured output **before** reporting an error.
+This change is diagnostic-only; it does not assert or fix the CUDA
+failure. The hardware correctness status remains **FAIL/unknown cause**.
+
+To inspect the underlying failure:
+
+```bash
+python3 9_cutlass/gb10/run.py --skip-build
+
+# Or run the executable directly (no wrapper/output capture):
+9_cutlass/gb10/build-79a/examples/79_blackwell_geforce_gemm/79a_blackwell_geforce_nvfp4_bf16_gemm \\
+  --m=1024 --n=1024 --k=1024 --iterations=0
+```
+
+If the original program still aborts with no useful text, capture
+`gdb --batch -ex run -ex bt --args <binary> --m=1024 --n=1024
+--k=1024 --iterations=0` for the failing stack trace. A signal
+termination must never be treated as a numerical correctness pass.
