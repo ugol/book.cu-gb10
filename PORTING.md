@@ -75,7 +75,7 @@ must be checked separately.
 | 8 — Flash Attention | `6_flash/` | 12/12 across initial and larger sequence tests | Original naive/WMMA FA compile and pass numeric checks; race check outstanding |
 | 9 — Quantization | `7_quant/` | 10/10 original smoke passes, 79/79 independent cases for nine originals; 6/6 corrected calibration shapes, 7/7 absmax reductions | Original calibration is diagnostic only; not mathematically validated |
 | 10 — Distributed | `8_distributed/` | Hardware-limited | Multi-GPU exercise requires multiple GPUs |
-| 11 — CUTLASS | `9_cutlass/` | Source-only NVIDIA 79a SM121 runner | CUTLASS v4.6.0 build and GPU correctness pending; original Hopper/B200 examples unchanged |
+| 11 — CUTLASS | `9_cutlass/` | CUTLASS 4.6.0 upstream 79a verified on GB10 at 1024³ | NVFP4/BF16 numerical verification passed; further shapes/performance pending, originals preserved |
 
 See the [GB10 project README](README_GB10.md)
 for quick-start commands and representative performance measurements.
@@ -206,8 +206,8 @@ Do not change the original Chapter 11 Hopper SM90a or
 data-center Blackwell SM100a implementation architectures in place.
 A separate [GB10 native example 79a runner](9_cutlass/gb10/README.md)
 builds NVIDIA CUTLASS with `CUTLASS_NVCC_ARCHS=121` and requires
-the upstream GPU/CPU verification marker to pass. The initial
-checkpoint is **source-only and unverified on hardware**.
+the upstream GPU/CPU verification marker to pass. The first
+checkpoint **passed on hardware** at M=N=K=1024 on 2026-12-21.
 
 ```bash
 python3 9_cutlass/gb10/run.py --compile-only
@@ -281,4 +281,14 @@ or execute `./1_naive/bin/gemm` directly.
 example is registered only for `120a`, `120f`, or `121a`.
 For GB10 configure with `CUTLASS_NVCC_ARCHS=121a`, not bare
 `121`; otherwise CMake silently omits the target. Hardware
-compilation and numerical checks remain pending.
+compile and numerical verification **passed at 1024³** after
+setting the separate cached effective architecture variable
+`CUTLASS_NVCC_ARCHS_ENABLED=121a`. More shapes remain pending.
+
+
+**Chapter 11 hardware validation:** CUTLASS v4.6.0 upstream
+79a NVFP4/BF16 GEMM ran on DGX Spark GB10, CUDA 13.0.88,
+compiled as `sm_121a`. At M=N=K=1024 with zero timing
+iterations, the example reported `Disposition: Passed`.
+This verifies one numerical configuration, not performance or
+all Chapter 11 variants. No original CUDA kernel was changed.

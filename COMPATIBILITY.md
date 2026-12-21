@@ -14,7 +14,7 @@
 | `6_flash` | Chapter 8 — Flash Attention | Preserve original naive/WMMA FA and test via separate SM121 runner | **Verified initial GB10 tests (2026-12-20):** original naive and original WMMA FA compiled; 12/12 numerical checks passed across six shapes (including N=128,256,512); race checks pending |
 | `7_quant` | Chapter 9 — quantization | Preserve 10 original standalone CUDA examples; SM121 smoke runner in `7_quant/gb10/` | **GB10 verified (2026-12-21):** 10/10 compile-only PASS and 10/10 runtime smoke PASS; 74/74 independent quantization cases PASS (INT8, packed INT4, tensor/group/block/channel-wise, asymmetric UINT8, dynamic/static INT8) plus 7/7 max(abs) reduction checks; original calibration diagnostic only; corrected GB10 calibration CPU oracle 6/6 shapes PASS; AWQ CPU FP32 oracle 5/5 shapes PASS |
 | `8_distributed` | Chapter 10 — multi-GPU | Document need for 2+ GPUs and ARM64 MPI dependencies | **Hardware-limited:** single DGX Spark cannot validate multi-GPU path |
-| `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 originals; separate SM121 native NVIDIA example 79a | **Source-only GB10 79a runner added; SM121 compilation and GPU correctness pending** |
+| `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 originals; separate SM121a native NVIDIA example 79a | **GB10 verified (2026-12-21):** CUTLASS 4.6.0 example 79a NVFP4/BF16 GEMM, 1024³, `Disposition: Passed`; other shapes and performance pending |
 
 ## Porting rules
 
@@ -813,4 +813,29 @@ requested `CUTLASS_NVCC_ARCHS`; changing only the latter
 on an existing build retained the initial `121` value.
 A source-only runner fix now configures **both** variables as
 `121a` and verifies the effective cache and generated build flags.
-The corrected 79a GPU run is not yet verified.
+The corrected 79a GPU run subsequently **passed** at 1024³.
+
+
+### Chapter 11 — first verified CUTLASS NVFP4 GEMM on GB10
+
+**Real DGX Spark GB10, 2026-12-21:** NVIDIA CUTLASS 4.6.0
+upstream example 79a compiled and executed with CUDA 13.0.88,
+`sm_121a` architecture-specific device code, and
+M=N=K=1024, `--iterations=0`. Output:
+
+```text
+Disposition: Passed
+GB10 CUTLASS 79a NVFP4/BF16: correctness PASS M=1024 N=1024 K=1024
+```
+
+The independent architecture probe also passed
+(`CUDA_ARCH=1210 SM121_ALL=1 SM120_ALL=0`). The earlier abort
+was traced to a stale effective CMake architecture cache:
+`CUTLASS_NVCC_ARCHS_ENABLED=121` despite requested
+`CUTLASS_NVCC_ARCHS=121a`. Setting both to `121a`
+resolved the first tested runtime correctness path.
+
+**Scope:** one NVFP4/BF16 GEMM correctness configuration, not
+an exhaustive shape matrix, an FP4 performance benchmark,
+or validation of the original Hopper/SM100 book examples.
+The CUDA sources remain unchanged.
