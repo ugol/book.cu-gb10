@@ -13,6 +13,20 @@ make -C 1_naive NVCC_FLAGS='-O2 -arch=sm_121 -I.' run
 
 The first executable prints architectural properties and CUDA memory capabilities. It is an inspection tool, not a memory bandwidth benchmark.
 
+## Chapter 1 — shared memory vector addition
+
+Two new no-`cudaMemcpy` examples live in
+[../0_vecadd/gb10/](../0_vecadd/gb10/README.md).
+They show `cudaMallocManaged` versus direct access to ordinary
+`malloc` allocations (when `cudaDevAttrPageableMemoryAccess` is set).
+The original vector-add CUDA examples are unchanged.
+
+```bash
+make -C 0_vecadd/gb10 run
+```
+
+**Status: source-only; real GB10 run pending.**
+
 ## What is and is not portable
 
 - Basic CUDA kernels generally compile without source changes.
