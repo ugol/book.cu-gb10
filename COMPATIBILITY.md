@@ -646,3 +646,24 @@ The `awq.cu` example simulates INT4 weight rounding within
 an FP32 matrix-vector kernel; no weights are actually packed
 or accelerated by an INT4 hardware path. This is an instructional
 AWQ-like comparison, not production AWQ correctness.
+
+## Chapter 9 — illustrative AWQ CPU GEMV oracle (source-only)
+
+`7_quant/gb10/test_awq.py` builds an independent CPU-reference
+comparison for the unchanged original naive-quantized GEMV and
+illustrative AWQ GEMV kernels in `7_quant/awq.cu`.
+Five shape cases are implemented (K×N = 1×1, 6×4, 5×17,
+11×129, 33×257); each validates every output column against
+the corresponding CPU quantization arithmetic with a documented
+FP32 tolerance. The demo simulates INT4 weight rounding using
+FP32 operations; it does not pack or execute actual hardware INT4
+weights. No performance or systematic accuracy improvement is claimed.
+
+```bash
+python3 7_quant/gb10/test_awq.py
+```
+
+**Status: source-only; hardware results pending.** Calibration
+will require a separate diagnostic because the original min/max
+and percentile scale kernels only process their first CTA,
+and neither computes a correct global empirical percentile.
