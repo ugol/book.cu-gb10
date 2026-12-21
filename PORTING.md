@@ -75,7 +75,7 @@ must be checked separately.
 | 8 — Flash Attention | `6_flash/` | 12/12 across initial and larger sequence tests | Original naive/WMMA FA compile and pass numeric checks; race check outstanding |
 | 9 — Quantization | `7_quant/` | 10/10 original smoke passes, 79/79 independent cases for nine originals; 6/6 corrected calibration shapes, 7/7 absmax reductions | Original calibration is diagnostic only; not mathematically validated |
 | 10 — Distributed | `8_distributed/` | Hardware-limited | Multi-GPU exercise requires multiple GPUs |
-| 11 — CUTLASS | `9_cutlass/` | CUTLASS 4.6.0 upstream 79a verified at 1024³ and 4096³ | NVFP4/BF16 verification passed; 4096³ 20-iteration 0.422962 ms / 324.944 TFLOPS; original kernels preserved |
+| 11 — CUTLASS | `9_cutlass/` | CUTLASS v4.6.0 example 79a 4/4 GB10 square GEMMs pass | 20-iteration 4096³ 328.320 TFLOPS; 8192³ drops to 94.4911 TFLOPS, root cause unverified; original sources preserved |
 
 See the [GB10 project README](README_GB10.md)
 for quick-start commands and representative performance measurements.
@@ -301,3 +301,8 @@ at 4096³ and reported 0.422962 ms average across 20 iterations,
 measurement, not an end-to-end inference benchmark. The earlier
 1024³ reference check also passed. Other shapes and repeated
 performance runs remain unverified.
+
+
+See the [Chapter 11 GB10 size sweep](9_cutlass/gb10/README.md) for the four verified shapes and the unexplained 8192³ performance regression.
+
+**Measured on GB10, 2026-12-21:** 4/4 upstream CUTLASS 79a NVFP4/BF16 GPU/reference checks passed (1024³, 2048³, 4096³, 8192³); peak **328.320 TFLOPS** at 4096³ (0.418613 ms). At 8192³, average time **11.6361 ms** and throughput **94.4911 TFLOPS**. These are single-sweep 20-iteration averages, not repeated-run statistics or model-level inference measurements. The earlier independent 4096³ result was **324.944 TFLOPS**.

@@ -30,7 +30,7 @@ or performance path is universally supported.
 | 8 — Flash Attention | `6_flash/` | **Verified initial paths:** unchanged original naive FP32 and WMMA Flash Attention; 12/12 checks across six tested configurations; race checking pending |
 | 9 — Quantization | `7_quant/` | **Verified scope:** 10/10 original build/runtime smoke; 79/79 CPU-oracle cases across nine originals; 6/6 corrected-calibration shapes, 7/7 absmax reductions. Original calibration math remains defective |
 | 10 — Distributed | `8_distributed/` | Multi-GPU lessons require more than one GPU; not testable end-to-end on one Spark |
-| 11 — CUTLASS | `9_cutlass/` | **GB10 verified:** upstream CUTLASS 4.6.0 79a NVFP4/BF16 GEMM passed at 1024³ and 4096³; 4096³ average 0.422962 ms / 324.944 TFLOPS (20 iterations); original SM90/SM100 paths preserved |
+| 11 — CUTLASS | `9_cutlass/` | **GB10 verified:** CUTLASS 4.6.0 79a NVFP4/BF16: 4/4 correctness PASS (1024³–8192³), peak 328.320 TFLOPS at 4096³; unexplained 8192³ slowdown; original SM90/SM100 examples preserved |
 
 See [COMPATIBILITY.md](COMPATIBILITY.md) for precise test coverage,
 architectural restrictions, measured performance and open questions.
@@ -225,3 +225,8 @@ This is not model-level inference performance.
 0.422962 ms average, 324,944 GFLOPS = **324.944 TFLOPS**.
 The figure uses the upstream `2MNK` GEMM FLOP convention.
 No repeated-run statistics or framework-level timings yet.
+
+
+See the [Chapter 11 GB10 size sweep](9_cutlass/gb10/README.md) for the four verified shapes and the unexplained 8192³ performance regression.
+
+**Measured on GB10, 2026-12-21:** 4/4 upstream CUTLASS 79a NVFP4/BF16 GPU/reference checks passed (1024³, 2048³, 4096³, 8192³); peak **328.320 TFLOPS** at 4096³ (0.418613 ms). At 8192³, average time **11.6361 ms** and throughput **94.4911 TFLOPS**. These are single-sweep 20-iteration averages, not repeated-run statistics or model-level inference measurements. The earlier independent 4096³ result was **324.944 TFLOPS**.

@@ -79,3 +79,8 @@ CUTLASS 79a, SM121a, `4096³`, 20 iterations, reference
 `Disposition: Passed`, average **0.422962 ms** and
 **324.944 TFLOPS** (dense `2MNK` operation count). This is one
 upstream timed GEMM benchmark, not an LLM inference result.
+
+
+See the [Chapter 11 GB10 size sweep](gb10/README.md) for the four verified shapes and the unexplained 8192³ performance regression.
+
+**Measured on GB10, 2026-12-21:** 4/4 upstream CUTLASS 79a NVFP4/BF16 GPU/reference checks passed (1024³, 2048³, 4096³, 8192³); peak **328.320 TFLOPS** at 4096³ (0.418613 ms). At 8192³, average time **11.6361 ms** and throughput **94.4911 TFLOPS**. These are single-sweep 20-iteration averages, not repeated-run statistics or model-level inference measurements. The earlier independent 4096³ result was **324.944 TFLOPS**.

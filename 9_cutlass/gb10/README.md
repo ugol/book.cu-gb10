@@ -302,3 +302,40 @@ profiling. This is a **single reported 20-iteration measurement**,
 not a multi-run median, sustained system peak, power-normalized
 result, or evidence of speedup against cuBLAS/other precisions.
 No CUDA source modifications were necessary.
+
+
+## Chapter 11 — GB10 four-shape NVFP4 sweep (2026-12-21)
+
+Actual DGX Spark GB10 (SM121a), NVIDIA CUTLASS v4.6.0 upstream
+79a NVFP4/BF16 GEMM; `--iterations=20` per shape:
+
+| M=N=K | Avg kernel loop time | GFLOPS | TFLOPS | Original reference |
+| ---: | ---: | ---: | ---: | --- |
+| 1024 | 0.0151104 ms | 142120 | 142.120 | Passed |
+| 2048 | 0.0632112 ms | 271785 | 271.785 | Passed |
+| 4096 | 0.418613 ms | 328320 | **328.320** | Passed |
+| 8192 | 11.6361 ms | 94491.1 | 94.4911 | Passed |
+
+**All 4/4 original GPU/reference verification checks passed**
+for these square dimensions. The 4096³ point peaks at
+**328.320 TFLOPS**, and the 8192³ measurement falls to
+**94.4911 TFLOPS** (about **71.2% below** the 4096³
+throughput). Doubling N from 4096 to 8192 multiplies the
+mathematical work by 8 but observed runtime by ~27.8.
+This is a **real, unexplained performance regression in this
+single sweep**, not evidence of an identified cause.
+
+The reported figures are upstream `2*N^3` dense GEMM
+GFLOPS / 1000, averaged over 20 timed iterations, **not**
+model-level inference throughput, repeated-run medians,
+or guaranteed hardware peaks. The earlier independent 4096³
+measurement was **0.422962 ms / 324.944 TFLOPS**; retain
+both observations rather than silently replacing one with
+the other. The original book and upstream CUTLASS CUDA
+sources remain unchanged.
+
+**Next diagnostic:** repeat sizes in reverse or shuffled order,
+record GPU clocks, power, and temperature and check whether
+the 8192³ slowdown reproduces. If it does, profile occupancy,
+memory traffic, and kernel launch/resource behavior before
+attributing the issue to a particular bottleneck.

@@ -14,7 +14,7 @@
 | `6_flash` | Chapter 8 — Flash Attention | Preserve original naive/WMMA FA and test via separate SM121 runner | **Verified initial GB10 tests (2026-12-20):** original naive and original WMMA FA compiled; 12/12 numerical checks passed across six shapes (including N=128,256,512); race checks pending |
 | `7_quant` | Chapter 9 — quantization | Preserve 10 original standalone CUDA examples; SM121 smoke runner in `7_quant/gb10/` | **GB10 verified (2026-12-21):** 10/10 compile-only PASS and 10/10 runtime smoke PASS; 74/74 independent quantization cases PASS (INT8, packed INT4, tensor/group/block/channel-wise, asymmetric UINT8, dynamic/static INT8) plus 7/7 max(abs) reduction checks; original calibration diagnostic only; corrected GB10 calibration CPU oracle 6/6 shapes PASS; AWQ CPU FP32 oracle 5/5 shapes PASS |
 | `8_distributed` | Chapter 10 — multi-GPU | Document need for 2+ GPUs and ARM64 MPI dependencies | **Hardware-limited:** single DGX Spark cannot validate multi-GPU path |
-| `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 originals; separate native SM121a NVIDIA example 79a | **GB10 verified (2026-12-21):** CUTLASS 4.6.0 NVFP4/BF16 GEMM `Disposition: Passed` at 1024³ and 4096³; 4096³ 20-iteration average 0.422962 ms = 324.944 TFLOPS (2MNK) |
+| `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 originals; native SM121a NVIDIA CUTLASS 79a | **GB10 verified (2026-12-21):** 4/4 NVFP4/BF16 square GEMMs (1024³–8192³) passed; 20-iteration peak 328.320 TFLOPS at 4096³, 8192³ falls to 94.4911 TFLOPS; regression unexplained |
 
 ## Porting rules
 
@@ -862,3 +862,8 @@ example's average GPU GEMM loop over **20 iterations**. This
 is not an end-to-end LLM or batched decoding benchmark, nor a
 multi-run median, confirmed peak, comparison to cuBLAS, or
 validation of all possible matrix layouts/shapes.
+
+
+See the [Chapter 11 GB10 size sweep](9_cutlass/gb10/README.md) for the four verified shapes and the unexplained 8192³ performance regression.
+
+**Measured on GB10, 2026-12-21:** 4/4 upstream CUTLASS 79a NVFP4/BF16 GPU/reference checks passed (1024³, 2048³, 4096³, 8192³); peak **328.320 TFLOPS** at 4096³ (0.418613 ms). At 8192³, average time **11.6361 ms** and throughput **94.4911 TFLOPS**. These are single-sweep 20-iteration averages, not repeated-run statistics or model-level inference measurements. The earlier independent 4096³ result was **324.944 TFLOPS**.
