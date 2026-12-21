@@ -72,7 +72,8 @@ make -C 0_vecadd/gb10 run
 
 These **do not replace** the original `malloc` + `cudaMalloc` +
 `cudaMemcpy` teaching examples. Both new examples check all results;
-hardware validation is still pending. The copies in the original
+both examples were subsequently tested successfully on the user's
+DGX Spark GB10 (2026-12-21); no performance measurements were reported. The copies in the original
 programs remain necessary because their host and device arrays are
 distinct allocations, even on a shared-DRAM system.
 

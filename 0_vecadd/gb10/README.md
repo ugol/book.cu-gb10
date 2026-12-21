@@ -63,9 +63,13 @@ Eliminating `cudaMemcpy` does not automatically make a workload faster.
 
 ## Validation status
 
-**Source-only.** Neither new example has yet been compiled or run on
-the user's DGX Spark. Confirm actual build/runtime outputs before
-marking hardware validation as passed.
+**Verified on actual DGX Spark GB10 (SM121), 2026-12-21.** The user
+confirmed that both `vecadd_managed.cu` and `vecadd_system.cu` compiled
+and ran successfully. Each implementation checks all 1,048,576 vector
+results after CUDA synchronization. The original source files are
+preserved. Full terminal logs and performance timings were not supplied;
+this establishes a reported hardware correctness pass for both
+examples, not a bandwidth or speedup claim.
 
 Original book files `vecadd.cu`, `vecadd_scalable.cu`, and
 `tensor_add_3d.cu` are unchanged.

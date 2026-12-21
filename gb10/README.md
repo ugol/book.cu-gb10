@@ -25,7 +25,9 @@ The original vector-add CUDA examples are unchanged.
 make -C 0_vecadd/gb10 run
 ```
 
-**Status: source-only; real GB10 run pending.**
+**Status: both examples compiled and executed successfully on the
+user's DGX Spark GB10 (2026-12-21).** This is a reported correctness
+result, not a memory-performance comparison.
 
 ## What is and is not portable
 
