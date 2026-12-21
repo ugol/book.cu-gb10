@@ -14,7 +14,7 @@
 | `6_flash` | Chapter 8 — Flash Attention | Preserve original naive/WMMA FA and test via separate SM121 runner | **Verified initial GB10 tests (2026-12-20):** original naive and original WMMA FA compiled; 12/12 numerical checks passed across six shapes (including N=128,256,512); race checks pending |
 | `7_quant` | Chapter 9 — quantization | Preserve 10 original standalone CUDA examples; SM121 smoke runner in `7_quant/gb10/` | **GB10 verified (2026-12-21):** 10/10 compile-only PASS and 10/10 runtime smoke PASS; 74/74 independent quantization cases PASS (INT8, packed INT4, tensor/group/block/channel-wise, asymmetric UINT8, dynamic/static INT8) plus 7/7 max(abs) reduction checks; original calibration diagnostic only; corrected GB10 calibration CPU oracle 6/6 shapes PASS; AWQ CPU FP32 oracle 5/5 shapes PASS |
 | `8_distributed` | Chapter 10 — multi-GPU | Document need for 2+ GPUs and ARM64 MPI dependencies | **Hardware-limited:** single DGX Spark cannot validate multi-GPU path |
-| `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 originals; separate SM121a native NVIDIA example 79a | **GB10 verified (2026-12-21):** CUTLASS 4.6.0 example 79a NVFP4/BF16 GEMM, 1024³, `Disposition: Passed`; other shapes and performance pending |
+| `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 originals; separate native SM121a NVIDIA example 79a | **GB10 verified (2026-12-21):** CUTLASS 4.6.0 NVFP4/BF16 GEMM `Disposition: Passed` at 1024³ and 4096³; 4096³ 20-iteration average 0.422962 ms = 324.944 TFLOPS (2MNK) |
 
 ## Porting rules
 
@@ -839,3 +839,26 @@ resolved the first tested runtime correctness path.
 an exhaustive shape matrix, an FP4 performance benchmark,
 or validation of the original Hopper/SM100 book examples.
 The CUDA sources remain unchanged.
+
+
+### Chapter 11 — 4096³ CUTLASS NVFP4 hardware timing (2026-12-21)
+
+User-executed on NVIDIA DGX Spark GB10 (CUDA 13.0.88, CUTLASS
+4.6.0, SM121a target), upstream NVIDIA example 79a unchanged:
+
+```text
+--m=4096 --n=4096 --k=4096 --iterations=20
+Disposition: Passed
+Problem Size: 4096x4096x4096
+Avg runtime: 0.422962 ms
+GFLOPS: 324944
+GB10 CUTLASS 79a NVFP4/BF16: correctness PASS M=4096 N=4096 K=4096
+```
+
+**324.944 TFLOPS (≈0.325 PFLOPS)** is based on the upstream
+`2*M*N*K` dense GEMM operation count. The correctness check
+passed at this shape; the timing reflects the original CUTLASS
+example's average GPU GEMM loop over **20 iterations**. This
+is not an end-to-end LLM or batched decoding benchmark, nor a
+multi-run median, confirmed peak, comparison to cuBLAS, or
+validation of all possible matrix layouts/shapes.
