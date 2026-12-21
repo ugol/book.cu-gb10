@@ -14,6 +14,7 @@ Use --compile-only for the first build checkpoint.
 import argparse
 from pathlib import Path
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -107,11 +108,34 @@ def main():
 
     # Upstream source returns exit code 0 on some unsupported devices/toolkits;
     # reject those informational no-op paths explicitly.
-    result = run([binary, f"--m={args.m}", f"--n={args.n}",
-                  f"--k={args.k}", f"--iterations={args.iterations}"],
-                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
-    output = result.stdout
+    command = [str(binary), f"--m={args.m}", f"--n={args.n}",
+               f"--k={args.k}", f"--iterations={args.iterations}"]
+    print("+", " ".join(command), flush=True)
+    # Capture the verification marker but ALWAYS show output before evaluating
+    # the return code. check=True raised first and suppressed diagnostics.
+    result = subprocess.run(command, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True)
+    output = result.stdout or ""
+    if output:
+        print(output, end="" if output.endswith("\n") else "\n", flush=True)
+    if result.returncode != 0:
+        if result.returncode < 0:
+            signum = -result.returncode
+            try:
+                name = signal.Signals(signum).name
+            except ValueError:
+                name = str(signum)
+            raise RuntimeError(
+                f"CUTLASS 79a was terminated by {name} ({signum}); "
+                "see original program output above. This is NOT a "
+                "GPU correctness pass. Reproduce with the raw binary "
+                "to inspect messages or use gdb for a backtrace."
+            )
+        raise RuntimeError(
+            f"CUTLASS 79a exited with status {result.returncode}; "
+            "see original program output above. This is NOT a "
+            "GPU correctness pass."
+        )
     if re.search(r"\bDisposition:\s*Passed\b", output, re.I) is None:
         raise RuntimeError(
             "No explicit 'Disposition: Passed' verification marker in "
