@@ -120,3 +120,47 @@ GPU outputs against CPU values; the separate, later 32/32 INT8/INT4
 oracle test below now covers those two kernels only, not production
 AWQ or the other eight example schemes.
 No device-only performance benchmark was performed.
+
+## Tensor/group/block/channel scale granularity: CPU oracle (unverified)
+
+A second correctness harness tests four further **original, unchanged**
+kernel pairs for INT8 quantization and dequantization. Each variant is
+compiled separately and includes the matching upstream `.cu` file
+verbatim, renaming only its demo `main` for the test executable.
+
+```bash
+cd ~/src/book.cu-gb10
+python3 7_quant/gb10/test_granularity.py
+python3 7_quant/gb10/test_granularity.py --case groupwise
+python3 7_quant/gb10/test_granularity.py --case blockwise
+python3 7_quant/gb10/test_granularity.py --case channelwise
+```
+
+The independent CPU oracle computes every element's expected scale
+index and INT8 quantization and checks **exact quantized integer
+values** plus **FP32 dequantized values** (absolute error ≤ 1e-6).
+It uses intentionally different, exactly representable scales
+`0.125`, `0.25`, `0.5`, `1.0`, selecting them by scale bucket to
+expose incorrect indexing.
+
+| Variant | Original CUDA scale selection | Four test dimensions |
+| --- | --- | --- |
+| Tensor-wise | One scale for all elements | N=1, 7, 257, 1025 |
+| Group-wise | `index / group_size` | N=1 group=1; N=33 group=7; N=257 group=16; N=1025 group=64 |
+| Block-wise | 2D `(row/block_h, col/block_w)` | H×W: 1×1 blocks 1×1; 3×5 blocks 2×3; 17×19 blocks 6×7; 33×41 blocks 8×11 |
+| Channel-wise | `index % channels` | H×C: 1×1; 3×7; 11×13; 9×129 |
+
+Cases include quantizer saturation, positive and negative half-way
+rounding boundaries, partial CUDA CTAs, incomplete final groups and
+incomplete right/bottom spatial blocks. These dimensions intentionally
+do not assume power-of-two tensor shapes.
+
+**Expected if hardware tests pass:** 16/16 independently checked
+shape cases (four strategies × four shapes). The earlier INT8 and
+packed INT4 reference cases are separate and remain 32/32 verified.
+
+**Status: source-only; not yet compiled/executed on GB10.**
+These tests validate scale *application and indexing*, not host
+calibration-scale estimation, learned-weight behavior, or benchmark
+performance. The `dynamic_static`, `int8_uint8`, `calibrator`
+and `awq` lessons still lack independent CPU oracles.
