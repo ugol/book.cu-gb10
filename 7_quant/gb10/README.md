@@ -167,11 +167,10 @@ independent numerical cases passed** across six original strategies.
 for the four tested shapes per strategy.** These tests validate scale
 *application and indexing*, not host
 calibration-scale estimation, learned-weight behavior, or benchmark
-performance. The `dynamic_static`, `int8_uint8`, `calibrator`
-and `awq` lessons still lack independent CPU oracles.
+performance. The `calibrator` and `awq` lessons still lack independent CPU oracles.
 
 
-## Symmetric/asymmetric and dynamic/static CPU oracles (source-only)
+## Symmetric/asymmetric and dynamic/static CPU oracles (GB10 verified)
 
 `test_modes.cu` includes the **unchanged original** kernels from
 `int8_uint8.cu` and `dynamic_static.cu` in separate NVCC builds.
@@ -211,11 +210,38 @@ The dynamic test checks both the *reduction* and subsequent use
 of the resulting scale; it does not claim performance superiority
 or accuracy for all input distributions.
 
-**Status: source-only; not yet compiled or executed on the DGX Spark.**
-Success would add 26 quantized-output correctness checks and 7
-independent reduction checks to the existing Chapter 9 record.
-Calibration and AWQ still need separate CPU-oracle validation.
+**GB10 hardware validation (2026-12-21): PASS.** All **12/12**
+symmetric/asymmetric quantization cases passed at six lengths,
+all **14/14** static/dynamic cases passed at seven lengths, and all
+**7/7** GPU max(abs) reduction checks matched CPU bit-for-bit,
+including the all-zero scale fallback.
 
+Cumulatively, Chapter 9 has **74/74 independent quantization
+cases passed** across eight original techniques, plus **7/7**
+separate reduction checks. This is not a validation of arbitrary
+nonintegral asymmetric zero-points, production quantization quality,
+or the remaining calibration/AWQ examples.
+
+### Remaining original calibration and AWQ limitations
+
+The original `calibrator.cu` invokes min/max and "percentile"
+calibration with **one 256-thread CTA**, even though its host calibration
+dataset contains 102,400 values. These kernels only read their
+first block's input, not the entire dataset. In addition,
+`calibrate_percentile` computes `0.95 * maximum_abs_value` of
+that block, **not the empirical 95th percentile**. The min/max
+kernel uses signed-integer atomic comparisons on floating-point bits;
+this ordering is invalid for negative floating-point values.
+Future tests must distinguish the *literal original behavior*
+from correct full-dataset CPU min/max/percentile references and
+must not mislabel a smoke pass as correct calibration.
+
+The original `awq.cu` uses on-the-fly `roundf(weight * 7)` or
+`roundf((weight/scale) * 7)` inside an FP32 matrix-vector loop;
+it is an **illustrative simulated INT4 approximation**, not a
+packed INT4 weight implementation or production AWQ pipeline.
+Independent testing should validate its exact numerical output
+against CPU arithmetic before drawing algorithmic conclusions.
 
 ## Illustrative AWQ / naive FP32 GEMV oracle (source-only)
 
