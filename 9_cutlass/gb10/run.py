@@ -69,6 +69,7 @@ def main():
     if not args.skip_build:
         run(["cmake", "-S", cutlass, "-B", build,
              f"-DCUTLASS_NVCC_ARCHS={args.arch}",
+             f"-DCUTLASS_NVCC_ARCHS_ENABLED={args.arch}",
              f"-DCMAKE_CUDA_ARCHITECTURES={args.arch}",
              "-DCUTLASS_ENABLE_EXAMPLES=ON",
              "-DCUTLASS_ENABLE_TESTS=OFF",
@@ -89,6 +90,28 @@ def main():
                 "79 CMakeLists.txt requires 120a, 120f or 121a. "
                 "A clean reconfigure with --arch 121a is required."
             )
+        # CUTLASS caches CUTLASS_NVCC_ARCHS_ENABLED separately.
+        # Reconfiguring an old build from 121 to 121a without overriding
+        # this cache silently preserves plain SM121 device code.
+        cache = build / "CMakeCache.txt"
+        cache_text = cache.read_text() if cache.is_file() else ""
+        if f"CUTLASS_NVCC_ARCHS_ENABLED:STRING={args.arch}" not in cache_text:
+            raise RuntimeError(
+                "CUTLASS effective architecture cache is not 121a. "
+                "Check CUTLASS_NVCC_ARCHS_ENABLED in CMakeCache.txt."
+            )
+        flags_file = (build / "examples/79_blackwell_geforce_gemm" /
+                      "CMakeFiles" / f"{TARGET}.dir" / "flags.make")
+        if flags_file.is_file():
+            flags = flags_file.read_text()
+            if "sm_121a" not in flags:
+                raise RuntimeError(
+                    "Generated CUTLASS 79a device flags do NOT contain "
+                    "sm_121a (likely stale cache/architecture override). "
+                    f"Inspect {flags_file}. Refusing a misleading build."
+                )
+            print("Validated generated CUTLASS 79a target: sm_121a",
+                  flush=True)
         run(["cmake", "--build", build, "--target", TARGET,
              "--parallel", args.jobs])
 

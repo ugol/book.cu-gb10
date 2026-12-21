@@ -801,3 +801,16 @@ SM121a kernel and reports `__CUDA_ARCH__` and
 `__CUDA_ARCH_FEAT_SM121_ALL` as observed in the device pass.
 The probe is **source-only** until executed on GB10; it is not a
 workaround for upstream CUTLASS instruction selection.
+
+
+**SM121a root cause isolated from real GB10 results (2026-12-21):**
+The standalone `nvcc -arch=sm_121a` kernel passed:
+`CUDA_ARCH=1210 SM121_ALL=1 SM120_ALL=0`. However,
+CUTLASS 79a's `flags.make` showed `compute_121/sm_121`
+(no `a`), matching its runtime guard failure. CUTLASS v4.6.0
+caches `CUTLASS_NVCC_ARCHS_ENABLED` independently of the
+requested `CUTLASS_NVCC_ARCHS`; changing only the latter
+on an existing build retained the initial `121` value.
+A source-only runner fix now configures **both** variables as
+`121a` and verifies the effective cache and generated build flags.
+The corrected 79a GPU run is not yet verified.
