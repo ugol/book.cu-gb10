@@ -115,7 +115,8 @@ uses the **full ten-program run**, not a mixture of runs.
 
 **Verification boundary:** These results establish compilation and
 successful execution, and record the examples' *self-reported*
-quantization error metrics. They do **not** independently validate
-GPU outputs against CPU quantize/dequantize values, INT4 nibble
-packing, error bounds across edge cases, or production AWQ behavior.
+quantization error metrics. Those earlier smoke checks did **not** independently validate
+GPU outputs against CPU values; the separate, later 32/32 INT8/INT4
+oracle test below now covers those two kernels only, not production
+AWQ or the other eight example schemes.
 No device-only performance benchmark was performed.
