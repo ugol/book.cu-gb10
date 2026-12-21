@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Build/check NVIDIA CUTLASS example 79a (SM120/SM121 NVFP4) on DGX Spark.
+
+This harness deliberately leaves the original book's SM90/SM100
+examples intact. It builds upstream example 79a out of tree.
+No PyTorch required; CMake/NVCC/CUTLASS are required.
+
+Typical setup:
+  git clone --depth 1 --branch v4.6.0 https://github.com/NVIDIA/cutlass.git ~/src/cutlass
+  python3 9_cutlass/gb10/run.py --cutlass ~/src/cutlass
+
+Use --compile-only for the first build checkpoint.
+"""
+import argparse
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+TARGET = "79a_blackwell_geforce_nvfp4_bf16_gemm"
+RELATIVE_BINARY = Path("examples/79_blackwell_geforce_gemm") / TARGET
+
+
+def run(cmd, **kwargs):
+    print("+", " ".join(map(str, cmd)), flush=True)
+    return subprocess.run(list(map(str, cmd)), check=True, **kwargs)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cutlass", type=Path, default=Path.home() / "src/cutlass",
+                        help="Existing upstream CUTLASS checkout")
+    parser.add_argument("--build-dir", type=Path, default=None)
+    parser.add_argument("--arch", default="121",
+                        help="CUTLASS_NVCC_ARCHS target; 121 for DGX Spark")
+    parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("--m", type=int, default=1024)
+    parser.add_argument("--n", type=int, default=1024)
+    parser.add_argument("--k", type=int, default=1024)
+    parser.add_argument("--iterations", type=int, default=0,
+                        help="0 checks correctness without profiling")
+    parser.add_argument("--compile-only", action="store_true")
+    parser.add_argument("--skip-build", action="store_true")
+    args = parser.parse_args()
+    if args.jobs <= 0 or min(args.m, args.n, args.k) <= 0 or args.iterations < 0:
+        parser.error("jobs, m, n, k must be positive; iterations nonnegative")
+    if args.arch != "121":
+        parser.error("This initial checkpoint only targets SM121; use --arch 121")
+
+    cutlass = args.cutlass.expanduser().resolve()
+    if not (cutlass / "CMakeLists.txt").is_file() or not (
+        cutlass / "examples/79_blackwell_geforce_gemm" /
+        f"{TARGET}.cu"
+    ).is_file():
+        parser.error(
+            f"CUTLASS checkout with example 79a not found at {cutlass}. "
+            "Clone NVIDIA/cutlass v4.6.0 or specify --cutlass."
+        )
+    for tool in ("cmake", "nvcc"):
+        if shutil.which(tool) is None:
+            parser.error(f"Required tool not found in PATH: {tool}")
+
+    # Keep build files out of the vendored CUTLASS tree and project source.
+    build = (args.build_dir.expanduser() if args.build_dir else
+             Path(__file__).resolve().parent / "build-79a").resolve()
+
+    if not args.skip_build:
+        run(["cmake", "-S", cutlass, "-B", build,
+             "-DCUTLASS_NVCC_ARCHS=121",
+             "-DCMAKE_CUDA_ARCHITECTURES=121",
+             "-DCUTLASS_ENABLE_EXAMPLES=ON",
+             "-DCUTLASS_ENABLE_TESTS=OFF",
+             "-DCUTLASS_ENABLE_TOOLS=OFF",
+             "-DCUTLASS_ENABLE_LIBRARY=OFF",
+             "-DCMAKE_BUILD_TYPE=Release"])
+        run(["cmake", "--build", build, "--target", TARGET,
+             "--parallel", args.jobs])
+
+    candidates = [
+        build / RELATIVE_BINARY,
+        build / "examples" / TARGET,
+    ]
+    binary = next((p for p in candidates if p.is_file()), None)
+    if binary is None:
+        parser.error(
+            f"Compiled example {TARGET} was not found. "
+            f"Searched: {', '.join(map(str, candidates))}"
+        )
+    if args.compile_only:
+        print(f"BUILD PASS (source-level only, no GPU execution): {binary}", flush=True)
+        return 0
+
+    # Upstream source returns exit code 0 on some unsupported devices/toolkits;
+    # reject those informational no-op paths explicitly.
+    result = run([binary, f"--m={args.m}", f"--n={args.n}",
+                  f"--k={args.k}", f"--iterations={args.iterations}"],
+                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
+    output = result.stdout
+    if re.search(r"\bDisposition:\s*Passed\b", output, re.I) is None:
+        raise RuntimeError(
+            "No explicit 'Disposition: Passed' verification marker in "
+            "CUTLASS output; zero exit code alone is not a pass"
+        )
+    if re.search(r"\bDisposition:\s*Failed\b", output, re.I):
+        raise RuntimeError("CUTLASS example reported failed verification")
+    print(f"GB10 CUTLASS 79a NVFP4/BF16: correctness PASS "
+          f"M={args.m} N={args.n} K={args.k}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (subprocess.CalledProcessError, RuntimeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
