@@ -12,7 +12,7 @@
 | `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS / WMMA | Separate GB10 baseline runner without Hopper headers | **GB10 baseline verified (2026-12-20):** original cuBLAS K7 and explicitly labeled Chapter 6 WMMA K8 replacement pass 2/2 checks at both 256³ and 512³; original Chapter 7 K8 verified at 256³ and 512³ (6/6 checks across three implementations) |
 | `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Preserve originals; design SM121-specific conceptual equivalents | **Original K9–K12 blocked as-is** by Hopper-specific WGMMA; separately labeled GB10 cooperative-WMMA K9 analogue validated on actual GB10 at 256³ and 512³ (2026-12-20). K10 larger-tile GB10 WMMA analogue validated at 256³, 512³ and 1024³ (15/15 checks across five paths); K11 cp.async double-buffered GB10 WMMA analogue hardware-validated at 256³, 512³, and 1024³ (2026-12-20); K12 128×256 double-buffered WMMA analogue verified on GB10 at 256³, 512³, and 1024³ (21/21 total checks across seven paths) |
 | `6_flash` | Chapter 8 — Flash Attention | Preserve original naive/WMMA FA and test via separate SM121 runner | **Verified initial GB10 tests (2026-12-20):** original naive and original WMMA FA compiled; 12/12 numerical checks passed across six shapes (including N=128,256,512); race checks pending |
-| `7_quant` | Chapter 9 — quantization | Preserve 10 original standalone CUDA examples; SM121 smoke runner in `7_quant/gb10/` | **Source-only GB10 runner added:** compilation and numerical validation on Spark pending; nine examples listed upstream plus `awq.cu` |
+| `7_quant` | Chapter 9 — quantization | Preserve 10 original standalone CUDA examples; SM121 smoke runner in `7_quant/gb10/` | **GB10 smoke verified (2026-12-21):** 10/10 compile-only PASS and 10/10 runtime smoke PASS; independent CPU-reference numerical validation pending |
 | `8_distributed` | Chapter 10 — multi-GPU | Document need for 2+ GPUs and ARM64 MPI dependencies | **Hardware-limited:** single DGX Spark cannot validate multi-GPU path |
 | `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 examples and add SM121 equivalents | **Architecture-specific / unverified** |
 
@@ -528,7 +528,7 @@ separate GB10 Flash Attention implementation with independently
 scheduled query-tile CTAs and validate outputs first.
 
 
-## Chapter 9 — quantization originals (source-only, 2026-12-20)
+## Chapter 9 — quantization originals (smoke validated, 2026-12-21)
 
 The source directory `7_quant/` actually contains ten standalone
 `.cu` programs (nine quantization concepts enumerated in its
@@ -553,6 +553,20 @@ smoke checks, not numerical equivalence. Future steps should add
 independent INT8/packed-INT4 CPU-oracle comparisons and explicit
 bounds/error checks.
 
-**Status: source-only; the new runner has not yet been executed on
-DGX Spark.** No Chapter 9 CUDA success or performance figures
-are claimed in this change.
+**Status: compiled and executed on actual DGX Spark GB10 (SM121).**
+Default two-program checkpoint: **2/2 runtime smoke PASS**.
+Full build-only run: **10/10 PASS**. Full runtime smoke run:
+**10/10 PASS**. These passes validate program startup and completion,
+not independent numerical accuracy; the examples calculate and report
+their own MSE/MAE without an external oracle.
+
+Representative full-run self-reported metrics:
+FP32→INT8 MSE 0.000461 / max error 0.037201;
+packed INT4 MSE 0.006809 / max error 0.142857;
+asymmetric UINT8 MSE 0.000253 versus symmetric INT8 0.000435;
+group-wise MSE 0.103969 versus tensor-wise 0.375792;
+illustrative AWQ MSE 0.000516 versus naive MSE 2.846943.
+These are not device-only timing or independent CPU-reference results.
+
+**Next:** add an independent CPU oracle for INT8 and packed INT4,
+including explicit signed-nibble round trips and edge values.
