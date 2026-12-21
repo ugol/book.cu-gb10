@@ -12,7 +12,7 @@
 | `5_tensor_cores` K7/K8 | Chapter 7 — cuBLAS / WMMA | Separate GB10 baseline runner without Hopper headers | **GB10 baseline verified (2026-12-20):** original cuBLAS K7 and explicitly labeled Chapter 6 WMMA K8 replacement pass 2/2 checks at both 256³ and 512³; original Chapter 7 K8 verified at 256³ and 512³ (6/6 checks across three implementations) |
 | `5_tensor_cores` K9–K12 | Chapter 7 — Hopper WGMMA | Preserve originals; design SM121-specific conceptual equivalents | **Original K9–K12 blocked as-is** by Hopper-specific WGMMA; separately labeled GB10 cooperative-WMMA K9 analogue validated on actual GB10 at 256³ and 512³ (2026-12-20). K10 larger-tile GB10 WMMA analogue validated at 256³, 512³ and 1024³ (15/15 checks across five paths); K11 cp.async double-buffered GB10 WMMA analogue hardware-validated at 256³, 512³, and 1024³ (2026-12-20); K12 128×256 double-buffered WMMA analogue verified on GB10 at 256³, 512³, and 1024³ (21/21 total checks across seven paths) |
 | `6_flash` | Chapter 8 — Flash Attention | Preserve original naive/WMMA FA and test via separate SM121 runner | **Verified initial GB10 tests (2026-12-20):** original naive and original WMMA FA compiled; 12/12 numerical checks passed across six shapes (including N=128,256,512); race checks pending |
-| `7_quant` | Chapter 9 — quantization | Preserve 10 original standalone CUDA examples; SM121 smoke runner in `7_quant/gb10/` | **GB10 verified (2026-12-21):** 10/10 compile-only PASS and 10/10 runtime smoke PASS; 48/48 independent numerical checks PASS across INT8, packed INT4, tensor/group/block/channel-wise (dynamic/static, asymmetric, calibrator, AWQ still without CPU oracle) |
+| `7_quant` | Chapter 9 — quantization | Preserve 10 original standalone CUDA examples; SM121 smoke runner in `7_quant/gb10/` | **GB10 verified (2026-12-21):** 10/10 compile-only PASS and 10/10 runtime smoke PASS; 74/74 independent quantization cases PASS (INT8, packed INT4, tensor/group/block/channel-wise, asymmetric UINT8, dynamic/static INT8) plus 7/7 max(abs) reduction checks; calibration and AWQ CPU oracles pending |
 | `8_distributed` | Chapter 10 — multi-GPU | Document need for 2+ GPUs and ARM64 MPI dependencies | **Hardware-limited:** single DGX Spark cannot validate multi-GPU path |
 | `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 examples and add SM121 equivalents | **Architecture-specific / unverified** |
 
@@ -621,8 +621,28 @@ dequantized outputs must agree to 1e-6 absolute error.
 python3 7_quant/gb10/test_modes.py
 ```
 
-**Status: source-only; no new GB10 test results claimed.**
-The earlier 48/48 oracle checks across six strategies remain
-hardware verified. The original asymmetric kernel uses
+**Status: real GB10 (SM121) hardware results confirmed.**
+All **12/12** symmetric/asymmetric and **14/14** dynamic/static
+quant/dequant CPU-oracle checks passed, together with all **7/7**
+bitwise GPU-vs-CPU max(abs) reduction checks, including zero input.
+Cumulative independent quantization checks: **74/74** across
+eight original techniques, plus **7/7** reduction checks. The original asymmetric kernel uses
 `roundf(x/scale) + integer_zero_point`; nonintegral zero-point
 semantics, calibration and AWQ remain unvalidated.
+
+
+### Calibration and AWQ follow-up (source inspection)
+
+The original `calibrator.cu` launches calibration with only one
+256-thread block against a 102,400-value host dataset. Its
+min/max kernel therefore does not calculate the whole-dataset
+range, and its signed-integer atomic min/max on floating-point
+bits mishandles negative values. The named "95th percentile"
+path is `0.95 * max(abs(x))` on the first block, not a
+statistical percentile. Do not equate its smoke-run MSE
+with independently validated percentile calibration.
+
+The `awq.cu` example simulates INT4 weight rounding within
+an FP32 matrix-vector kernel; no weights are actually packed
+or accelerated by an INT4 hardware path. This is an instructional
+AWQ-like comparison, not production AWQ correctness.
