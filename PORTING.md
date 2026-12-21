@@ -75,7 +75,7 @@ must be checked separately.
 | 8 — Flash Attention | `6_flash/` | 12/12 across initial and larger sequence tests | Original naive/WMMA FA compile and pass numeric checks; race check outstanding |
 | 9 — Quantization | `7_quant/` | 10/10 original smoke passes, 79/79 independent cases for nine originals; 6/6 corrected calibration shapes, 7/7 absmax reductions | Original calibration is diagnostic only; not mathematically validated |
 | 10 — Distributed | `8_distributed/` | Hardware-limited | Multi-GPU exercise requires multiple GPUs |
-| 11 — CUTLASS | `9_cutlass/` | Unverified / architecture-specific | Provide SM121-appropriate alternatives where necessary |
+| 11 — CUTLASS | `9_cutlass/` | Source-only NVIDIA 79a SM121 runner | CUTLASS v4.6.0 build and GPU correctness pending; original Hopper/B200 examples unchanged |
 
 See the [GB10 project README](README_GB10.md)
 for quick-start commands and representative performance measurements.
@@ -199,6 +199,20 @@ python3 7_quant/gb10/test_calibration.py
 See [7_quant/gb10/README.md](7_quant/gb10/README.md) for the matrix,
 exact coverage, tolerances and limitations. These checks are
 correctness tests, **not device-only performance benchmarks**.
+
+## Chapter 11 — CUTLASS on SM121
+
+Do not change the original Chapter 11 Hopper SM90a or
+data-center Blackwell SM100a implementation architectures in place.
+A separate [GB10 native example 79a runner](9_cutlass/gb10/README.md)
+builds NVIDIA CUTLASS with `CUTLASS_NVCC_ARCHS=121` and requires
+the upstream GPU/CPU verification marker to pass. The initial
+checkpoint is **source-only and unverified on hardware**.
+
+```bash
+python3 9_cutlass/gb10/run.py --compile-only
+python3 9_cutlass/gb10/run.py --skip-build
+```
 
 ## Hardware constraints and remaining chapters
 
