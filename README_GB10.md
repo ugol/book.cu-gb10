@@ -30,7 +30,7 @@ or performance path is universally supported.
 | 8 — Flash Attention | `6_flash/` | **Verified initial paths:** unchanged original naive FP32 and WMMA Flash Attention; 12/12 checks across six tested configurations; race checking pending |
 | 9 — Quantization | `7_quant/` | **Verified scope:** 10/10 original build/runtime smoke; 79/79 CPU-oracle cases across nine originals; 6/6 corrected-calibration shapes, 7/7 absmax reductions. Original calibration math remains defective |
 | 10 — Distributed | `8_distributed/` | Multi-GPU lessons require more than one GPU; not testable end-to-end on one Spark |
-| 11 — CUTLASS | `9_cutlass/` | **GB10 verified:** upstream CUTLASS 4.6.0 79a NVFP4/BF16 GEMM passed at 1024³, SM121a; other sizes/performance pending; SM90/SM100 originals preserved |
+| 11 — CUTLASS | `9_cutlass/` | **GB10 verified:** upstream CUTLASS 4.6.0 79a NVFP4/BF16 GEMM passed at 1024³ and 4096³; 4096³ average 0.422962 ms / 324.944 TFLOPS (20 iterations); original SM90/SM100 paths preserved |
 
 See [COMPATIBILITY.md](COMPATIBILITY.md) for precise test coverage,
 architectural restrictions, measured performance and open questions.
@@ -173,8 +173,9 @@ python3 9_cutlass/gb10/run.py --compile-only
 python3 9_cutlass/gb10/run.py --skip-build
 ```
 
-**Status: real GB10 numerical verification PASS at M=N=K=1024,
-2026-12-21.** Other sizes/performance remain pending.
+**Status: real GB10 numerical verification PASS at 1024³ and
+4096³ (2026-12-21); the 4096³ upstream 20-iteration GEMM
+benchmark reported 324.944 TFLOPS.** Broader coverage pending.
 [Chapter 11 GB10 notes](9_cutlass/gb10/README.md).
 
 ## Next steps
@@ -214,5 +215,13 @@ returned `Disposition: Passed` at 1024³ on real GB10.
 **Chapter 11 result (2026-12-21):** NVIDIA CUTLASS 4.6.0
 79a (NVFP4 inputs/BF16 output), CUDA 13.0.88, `sm_121a`,
 M=N=K=1024, `--iterations=0`: **Disposition: Passed**.
-The original source was unchanged. More shapes and measured
-performance are not yet verified.
+The original source was unchanged. A second 4096³ shape passed
+and reported 0.422962 ms / 324.944 TFLOPS over 20 iterations.
+This is not model-level inference performance.
+
+
+**Chapter 11 measurement (2026-12-21):** 79a NVFP4/BF16
+4096×4096×4096 `--iterations=20`: `Disposition: Passed`,
+0.422962 ms average, 324,944 GFLOPS = **324.944 TFLOPS**.
+The figure uses the upstream `2MNK` GEMM FLOP convention.
+No repeated-run statistics or framework-level timings yet.

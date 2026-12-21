@@ -69,4 +69,13 @@ target registration before compilation. The 79a example subsequently compiled an
 `CUTLASS_NVCC_ARCHS_ENABLED=121a` explicitly set to avoid a
 stale CMake cache entry, the upstream CUTLASS 79a NVFP4/BF16
 GEMM returned `Disposition: Passed` at M=N=K=1024,
-`--iterations=0`. Other shapes and device performance are pending.
+`--iterations=0`. A second 4096³ shape subsequently passed and reported 324.944 TFLOPS
+(0.422962 ms, 20 timed iterations). Other shapes and independently
+repeated performance studies remain pending.
+
+
+**Measured GB10 NVFP4 GEMM (2026-12-21):** original NVIDIA
+CUTLASS 79a, SM121a, `4096³`, 20 iterations, reference
+`Disposition: Passed`, average **0.422962 ms** and
+**324.944 TFLOPS** (dense `2MNK` operation count). This is one
+upstream timed GEMM benchmark, not an LLM inference result.

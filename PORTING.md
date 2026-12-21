@@ -75,7 +75,7 @@ must be checked separately.
 | 8 — Flash Attention | `6_flash/` | 12/12 across initial and larger sequence tests | Original naive/WMMA FA compile and pass numeric checks; race check outstanding |
 | 9 — Quantization | `7_quant/` | 10/10 original smoke passes, 79/79 independent cases for nine originals; 6/6 corrected calibration shapes, 7/7 absmax reductions | Original calibration is diagnostic only; not mathematically validated |
 | 10 — Distributed | `8_distributed/` | Hardware-limited | Multi-GPU exercise requires multiple GPUs |
-| 11 — CUTLASS | `9_cutlass/` | CUTLASS 4.6.0 upstream 79a verified on GB10 at 1024³ | NVFP4/BF16 numerical verification passed; further shapes/performance pending, originals preserved |
+| 11 — CUTLASS | `9_cutlass/` | CUTLASS 4.6.0 upstream 79a verified at 1024³ and 4096³ | NVFP4/BF16 verification passed; 4096³ 20-iteration 0.422962 ms / 324.944 TFLOPS; original kernels preserved |
 
 See the [GB10 project README](README_GB10.md)
 for quick-start commands and representative performance measurements.
@@ -292,3 +292,12 @@ compiled as `sm_121a`. At M=N=K=1024 with zero timing
 iterations, the example reported `Disposition: Passed`.
 This verifies one numerical configuration, not performance or
 all Chapter 11 variants. No original CUDA kernel was changed.
+
+
+**Chapter 11 measured GEMM (2026-12-21):** unchanged upstream
+CUTLASS 79a compiled for SM121a passed numerical verification
+at 4096³ and reported 0.422962 ms average across 20 iterations,
+324.944 TFLOPS by `2MNK` counting. This is one CUTLASS GEMM
+measurement, not an end-to-end inference benchmark. The earlier
+1024³ reference check also passed. Other shapes and repeated
+performance runs remain unverified.

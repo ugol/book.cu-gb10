@@ -262,9 +262,9 @@ This is one real GPU/host reference verification for a
 **1024×1024×1024 NVFP4-input/BF16-output GEMM** with zero timed
 iterations. The earlier `SIGABRT` was resolved by fixing the
 cached effective architecture target; the original upstream
-CUDA example was **not modified**. Broader numerical coverage,
-edge dimensions, performance and profiling have **not** yet been
-established. Earlier build/runtime failures in this document
+CUDA example was **not modified**. Additional 4096³ numerical verification and one timed measurement
+have since passed (see below). Other dimensions, repeated benchmarks,
+and profiling remain unverified. Earlier build/runtime failures in this document
 are historical diagnostics, not the current status.
 
 Next numerical sizes (not yet reported as passed):
@@ -273,3 +273,32 @@ Next numerical sizes (not yet reported as passed):
 python3 9_cutlass/gb10/run.py --skip-build --m 1024 --n 512 --k 1024
 python3 9_cutlass/gb10/run.py --skip-build --m 2048 --n 1024 --k 1024
 ```
+
+
+## Hardware benchmark — 4096³ NVFP4/BF16 (2026-12-21)
+
+Real DGX Spark GB10 (SM121a), CUTLASS v4.6.0 example 79a,
+CUDA 13.0.88, 20 timed iterations:
+
+```bash
+python3 9_cutlass/gb10/run.py --skip-build \\
+  --m 4096 --n 4096 --k 4096 --iterations 20
+```
+
+```text
+  Disposition: Passed
+  Problem Size: 4096x4096x4096
+  Avg runtime: 0.422962 ms
+  GFLOPS: 324944
+GB10 CUTLASS 79a NVFP4/BF16: correctness PASS M=4096 N=4096 K=4096
+```
+
+Reported **324,944 GFLOPS = 324.944 TFLOPS ≈ 0.325 PFLOPS**,
+with FLOPs counted as `2*M*N*K` for one dense GEMM. This
+is the original CUTLASS example's average timed GEMM loop,
+not model inference throughput or an end-to-end workload.
+The original program's reference comparison passed before
+profiling. This is a **single reported 20-iteration measurement**,
+not a multi-run median, sustained system peak, power-normalized
+result, or evidence of speedup against cuBLAS/other precisions.
+No CUDA source modifications were necessary.
