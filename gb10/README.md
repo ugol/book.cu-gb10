@@ -22,4 +22,24 @@ The first executable prints architectural properties and CUDA memory capabilitie
 - Multi-GPU labs need multiple CUDA devices; the Spark has one GPU.
 - The book's examples and their measured results are not validation of performance on this platform.
 
+## Chapter 9 — quantization correctness on GB10
+
+The separate [Chapter 9 test suite](../7_quant/gb10/README.md)
+was exercised on a real DGX Spark (SM121): 10/10 original
+build/runtime smoke passes, 79/79 independent cases across
+nine original quantization examples, and 7/7 absolute-maximum
+reduction checks. A corrected GB10 calibration analogue also
+passed 6/6 CPU-oracle shape comparisons. **The original calibration
+example has known correctness defects and is not included in
+the 79 original-source independent passes.**
+
+```bash
+python3 7_quant/gb10/run.py --all
+python3 7_quant/gb10/test_quant.py
+python3 7_quant/gb10/test_granularity.py
+python3 7_quant/gb10/test_modes.py
+python3 7_quant/gb10/test_awq.py
+python3 7_quant/gb10/test_calibration.py
+```
+
 See [../PORTING.md](../PORTING.md) and [../COMPATIBILITY.md](../COMPATIBILITY.md).
