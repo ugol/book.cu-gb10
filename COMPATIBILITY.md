@@ -578,3 +578,25 @@ including negative nibbles, saturation, ties and odd-length
 zero padding. `python3 7_quant/gb10/test_quant.py` reproduces
 the check. The other eight schemes and arbitrary scale/calibration
 behavior remain without independent CPU numerical validation.
+
+
+## Chapter 9 — scale-granularity CPU oracles (source-only, 2026-12-21)
+
+Added `7_quant/gb10/test_granularity.cu` and
+`7_quant/gb10/test_granularity.py` for direct, independent
+CPU comparisons against the **unchanged original** tensor-wise,
+group-wise, block-wise and channel-wise INT8 quant/dequant CUDA
+kernels. These test each element's exact INT8 output and FP32
+dequantized value (absolute tolerance 1e-6) with distinct
+binary-exact per-bucket scales, including uneven boundaries,
+saturation, rounding ties, partial groups and spatial edge blocks.
+
+```bash
+python3 7_quant/gb10/test_granularity.py
+```
+
+**Status: source-only; 16 checks planned (4 schemes × 4 shapes),
+not yet validated on Spark.** The previous independently verified
+INT8 and packed INT4 byte-level harness remains 32/32 PASS.
+This new test checks correct scale *application/indexing*, not
+host calibration-scale computation, model quality or throughput.
