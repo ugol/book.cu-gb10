@@ -39,6 +39,22 @@ make run
 3. **Optimize**: `4_optim` → `5_tensor_cores` - Performance optimization techniques
 4. **Scale**: `6_flash` → `7_quant` → `8_distributed` → `9_cutlass` - Fusion, quantization, multi-GPU, and CUTLASS
 
+## NVIDIA DGX Spark / GB10 (SM121)
+
+This fork also maintains separate SM121 runners and numerical tests while
+preserving the upstream CUDA examples. Chapter 9 has been tested on
+DGX Spark: **10/10** original programs compiled and completed their
+runtime smoke checks; **79/79** independent cases passed across nine
+original examples. An additional **6/6** independent CPU comparisons
+passed for a *separate corrected* calibration implementation, plus
+**7/7** dynamic maximum-reduction checks. The original calibration
+kernels have documented mathematical defects and are **not**
+independently validated as correct.
+
+Start with [the GB10 overview](README_GB10.md), the
+[compatibility ledger](COMPATIBILITY.md), or
+[Chapter 9's GB10 test guide](7_quant/gb10/README.md).
+
 ## License
 
 Educational materials for CUDA programming.
