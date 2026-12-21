@@ -71,7 +71,7 @@ def main():
              f"-DCMAKE_CUDA_ARCHITECTURES={args.arch}",
              "-DCUTLASS_ENABLE_EXAMPLES=ON",
              "-DCUTLASS_ENABLE_TESTS=OFF",
-             "-DCUTLASS_ENABLE_TOOLS=OFF",
+             "-DCUTLASS_ENABLE_TOOLS=ON",
              "-DCUTLASS_ENABLE_LIBRARY=OFF",
              "-DCMAKE_BUILD_TYPE=Release"])
         # CUTLASS v4.6.0 registers example 79a only for 120a, 120f,
