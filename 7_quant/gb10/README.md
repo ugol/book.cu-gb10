@@ -169,3 +169,49 @@ for the four tested shapes per strategy.** These tests validate scale
 calibration-scale estimation, learned-weight behavior, or benchmark
 performance. The `dynamic_static`, `int8_uint8`, `calibrator`
 and `awq` lessons still lack independent CPU oracles.
+
+
+## Symmetric/asymmetric and dynamic/static CPU oracles (source-only)
+
+`test_modes.cu` includes the **unchanged original** kernels from
+`int8_uint8.cu` and `dynamic_static.cu` in separate NVCC builds.
+It renames only the original demo's `main`, then calls the original
+GPU kernels and compares their outputs to independent CPU arithmetic.
+
+```bash
+python3 7_quant/gb10/test_modes.py
+python3 7_quant/gb10/test_modes.py --case asymmetric
+python3 7_quant/gb10/test_modes.py --case dynamic
+```
+
+The tests cover:
+
+- **Symmetric INT8 versus asymmetric UINT8:** 6 array lengths (1, 7,
+  255, 257, 1025, 4099), each testing both paths: **12 quantization
+  checks** with exact integer values and FP32 dequantized outputs.
+  The asymmetric path uses a positive, integer zero-point of 88,
+  a binary-exact scale of 0.0625, and checks UINT8 clipping.
+- **Dynamic versus static INT8:** those same 6 lengths, plus
+  a 257-element all-zero batch: **14 quantization checks**.
+  It also checks the original GPU `reduce_absmax` output bit-for-bit
+  against CPU max(abs) at all **7** shapes, including the scale=1
+  fallback for an all-zero batch.
+- Input patterns exercise saturation, negative values and half-way
+  rounding. Host CPU quantization is computed independently rather
+  than trusting the original demos' MSE reports. GPU outputs must
+  be finite, and dequantized values match to absolute error ≤ 1e-6.
+
+**Important source behavior:** original `quantize_asymmetric`
+implements `roundf(x / scale) + zero_point`, followed by clipping,
+rather than the more general `roundf(x / scale + zero_point)`.
+The oracle deliberately validates the **original implementation**
+with an integer zero-point; it does not claim compatibility with
+non-integral zero-points or alternative rounding formulas.
+The dynamic test checks both the *reduction* and subsequent use
+of the resulting scale; it does not claim performance superiority
+or accuracy for all input distributions.
+
+**Status: source-only; not yet compiled or executed on the DGX Spark.**
+Success would add 26 quantized-output correctness checks and 7
+independent reduction checks to the existing Chapter 9 record.
+Calibration and AWQ still need separate CPU-oracle validation.
