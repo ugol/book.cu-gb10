@@ -674,3 +674,24 @@ identical. Calibration remains unvalidated and requires a separate
 diagnostic because the original min/max and "percentile" kernels
 only process their first CTA and do not compute a correct global
 empirical percentile.
+
+
+## Chapter 9 — calibration diagnostic and corrected GB10 oracle (source-only)
+
+`7_quant/gb10/test_calibration.py` compiles
+`test_calibration.cu` for `sm_121`. It includes the unchanged
+original `calibrator.cu` kernels for **diagnostics only**,
+while the separate corrected GB10 kernels compute full-input
+global min/max and actual nearest-rank p95 of absolute values
+using a two-stage CUDA reduction and CUDA Toolkit Thrust sort.
+The independent CPU oracle compares all extrema and calibration
+parameters across N=7,255,256,257,1025,4099. Source-level
+tests are **not yet run on the real Spark**.
+
+Original min/max signed-int atomics cannot correctly order
+negative float values; single-CTA launches ignore values after
+the first 256; the named original "95th percentile" is 95% of
+the first-block absolute maximum, not the empirical percentile.
+These original outputs must not be relabeled correct when the
+new GB10 analogue passes. Original signed INT8 affine
+quantize/dequantize semantics need separate validation.
