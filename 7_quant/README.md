@@ -1,47 +1,55 @@
 # Chapter 9: Quantization - Individual CUDA Examples
 
-This chapter demonstrates **9 fundamental quantization concepts** through standalone CUDA programs. Each `.cu` file is a complete, self-contained example showing one quantization technique with accuracy validation.
+This chapter demonstrates **nine foundational quantization concepts** plus an additional illustrative AWQ example in ten standalone CUDA programs. Their demonstration error reports are not, by themselves, independent correctness tests.
 
-## Structure
+## Source files and DGX Spark testing
 
-```
-08/
-├── quant/                      # Individual quantization examples
-│   ├── fp32_int8.cu            # Basic FP32 -> INT8 quantization
-│   ├── fp32_int4.cu            # FP32 -> INT4 with packing
-│   ├── dynamic_static.cu       # Runtime vs pre-computed scales
-│   ├── int8_uint8.cu           # Symmetric vs asymmetric quantization
-│   ├── calibrator.cu           # Min-max vs percentile calibration
-│   ├── tensorwise.cu           # Single scale for entire tensor
-│   ├── groupwise.cu            # Different scales for groups
-│   ├── blockwise.cu            # Different scales for blocks (spatial)
-│   └── channelwise.cu          # Different scales per channel/feature
-├── assets/                     # Diagrams and figures
-├── Makefile                    # Build automation
-└── README.md                   # This file
+This directory contains ten standalone CUDA examples: the nine
+concepts listed below plus `awq.cu`, which demonstrates an
+illustrative activation-aware weight rounding scheme.
+
+```text
+7_quant/
+├── fp32_int8.cu, fp32_int4.cu
+├── dynamic_static.cu, int8_uint8.cu, calibrator.cu
+├── tensorwise.cu, groupwise.cu, blockwise.cu, channelwise.cu
+├── awq.cu
+├── gb10/                 # Separate SM121 test harnesses and documentation
+└── README.md
 ```
 
-**Ultra-minimal:** Each example is a single `.cu` file with inline kernels using C primitives - no C++ standard library bloat, maximum simplicity.
-
-## Minimal NVCC Commands
-
-Each example is a single `.cu` file. Compile and run with these minimal commands:
+The original examples remain unchanged. For DGX Spark GB10 (SM121)
+run the chapter's standard-library-only Python test harnesses:
 
 ```bash
-cd /mnt/storage/cuda-book/08
-
-nvcc -O3 -o fp32_int8 quant/fp32_int8.cu && ./fp32_int8
-nvcc -O3 -o fp32_int4 quant/fp32_int4.cu && ./fp32_int4
-nvcc -O3 -o dynamic_static quant/dynamic_static.cu && ./dynamic_static
-nvcc -O3 -o int8_uint8 quant/int8_uint8.cu && ./int8_uint8
-nvcc -O3 -o calibrator quant/calibrator.cu && ./calibrator
-nvcc -O3 -o tensorwise quant/tensorwise.cu && ./tensorwise
-nvcc -O3 -o groupwise quant/groupwise.cu && ./groupwise
-nvcc -O3 -o blockwise quant/blockwise.cu && ./blockwise
-nvcc -O3 -o channelwise quant/channelwise.cu && ./channelwise
+cd ~/src/book.cu-gb10
+python3 7_quant/gb10/run.py --all --compile-only
+python3 7_quant/gb10/run.py --all
+python3 7_quant/gb10/test_quant.py
+python3 7_quant/gb10/test_granularity.py
+python3 7_quant/gb10/test_modes.py
+python3 7_quant/gb10/test_awq.py
+python3 7_quant/gb10/test_calibration.py
 ```
 
-Each example generates test data, quantizes/dequantizes, and reports accuracy metrics.
+**Verified on GB10, 21 December 2026:** 10/10 original
+build/runtime smoke passes; 79/79 independent CPU-oracle cases
+across nine original examples; 7/7 dynamic max(abs) reductions;
+and 6/6 CPU-oracle comparisons for a **separate corrected
+calibration implementation**. These are different kinds of checks,
+not 85 proofs of original-kernel correctness.
+
+**Calibration caveat:** the original `calibrator.cu` processes
+only the first 256 values; its signed-integer atomic comparisons
+do not correctly order negative floating-point numbers; and its
+"95th percentile" is actually 95% of a local maximum. The
+original affine quantization path remains unvalidated. The corrected
+GB10 implementation is deliberately separate and does not
+replace or validate the original.
+
+For exact shapes, tolerances, output examples and limitations, see
+[gb10/README.md](gb10/README.md) and
+[the compatibility ledger](../COMPATIBILITY.md).
 
 ## The 9 Fundamental Quantization Concepts
 
@@ -111,7 +119,7 @@ This chapter shows that quantization is about:
 - **Adaptation**: Choosing the right scheme for your data distribution
 - **Calibration**: Getting the scales right is half the battle
 
-Each example is designed to be minimal and educational - showing exactly what happens at the kernel level when you quantize data. The matplotlib visualizations help build intuition about quantization effects.
+Each example is designed to be minimal and educational - showing exactly what happens at the kernel level when you quantize data. The standalone CUDA examples illustrate quantization effects.
 
 ## Performance Insights
 
@@ -121,7 +129,7 @@ Each example is designed to be minimal and educational - showing exactly what ha
 - **Linear projections**: Shows how to quantize the core ML operation (matmul)
 - **Weight matrices**: Per-output quantization often best for learned parameters
 - **Calibration**: Poor calibration can hurt accuracy more than the quantization itself
-- **Dynamic**: More accurate but slower - use for critical paths only
+- **Dynamic**: Adapts the scale to each batch but requires a reduction; compare accuracy and cost for the actual workload.
 
 ## Fundamental Tensor Operations
 

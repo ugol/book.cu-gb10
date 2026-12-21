@@ -8,9 +8,12 @@ and tests are added separately where appropriate.
 **Target:** NVIDIA DGX Spark, GB10 GPU (SM121), Linux/AArch64,
 CUDA 13.x, CUDA-enabled PyTorch, single GB10 GPU with unified memory.
 
-**Status (20 December 2026):** Chapters **2–7 have verified core
+**Status (21 December 2026):** Chapters **2–7 have verified core
 GB10 execution paths**; Chapter **8 (Flash Attention) has both
-original implementations validated on tested inputs**.
+original implementations validated on tested inputs**; Chapter
+**9 (Quantization)** has ten original runtime smoke passes,
+independent tests across nine original examples, and a
+separate corrected calibration implementation validated on GB10.
 This is not a claim that every chapter feature, kernel shape,
 or performance path is universally supported.
 
@@ -25,7 +28,7 @@ or performance path is universally supported.
 | 6 — Optimization | `4_optim/` | **Verified examples:** GEMM K0–K13 (28/28 exact-input checks), GEMV 5/5, LayerNorm 3/3, Softmax 5/5, TopK 3/3 |
 | 7 — Tensor Cores | `5_tensor_cores/` | **Verified:** original cuBLAS K7 and WMMA K8; separate GB10 WMMA analogues K9–K12; matched K11 synchronous control; 24/24 checks across eight paths and three matrix sizes |
 | 8 — Flash Attention | `6_flash/` | **Verified initial paths:** unchanged original naive FP32 and WMMA Flash Attention; 12/12 checks across six tested configurations; race checking pending |
-| 9 — Quantization | `7_quant/` | Not yet validated on GB10 |
+| 9 — Quantization | `7_quant/` | **Verified scope:** 10/10 original build/runtime smoke; 79/79 CPU-oracle cases across nine originals; 6/6 corrected-calibration shapes, 7/7 absmax reductions. Original calibration math remains defective |
 | 10 — Distributed | `8_distributed/` | Multi-GPU lessons require more than one GPU; not testable end-to-end on one Spark |
 | 11 — CUTLASS | `9_cutlass/` | Architecture-specific examples pending SM121 alternatives and validation |
 
@@ -124,6 +127,39 @@ checks are still recommended before optimizing.
 See [6_flash/gb10/README.md](6_flash/gb10/README.md) for
 commands, tolerances, tested shapes and limitations.
 
+## Chapter 9 — Quantization validation
+
+The original `7_quant/` contains ten independent CUDA examples.
+All ten compile and run on SM121, but only nine originals have
+independent numerical validation. The tests have demonstrated:
+
+- **79/79 CPU-oracle cases** covering the original INT8, packed INT4,
+  tensor/group/block/channel-wise, asymmetric, dynamic/static, and
+  illustrative AWQ kernels (different case types).
+- **7/7** independent bitwise max(abs) reduction checks.
+- **6/6** independent CPU-oracle shapes for an **additional corrected
+  GB10** full-dataset calibration implementation.
+
+The original `calibrator.cu` remains unchanged and is *not*
+mathematically validated: it processes the first 256 elements,
+misorders negative float bits for min/max, and uses 95% of the
+first-block maximum instead of an empirical 95th percentile.
+The separately corrected path must not be presented as a validation
+of the original. No Chapter 9 device-only performance benchmark
+has been established.
+
+```bash
+python3 7_quant/gb10/run.py --all
+python3 7_quant/gb10/test_quant.py
+python3 7_quant/gb10/test_granularity.py
+python3 7_quant/gb10/test_modes.py
+python3 7_quant/gb10/test_awq.py
+python3 7_quant/gb10/test_calibration.py
+```
+
+See [the Chapter 9 test matrix](7_quant/gb10/README.md) for precise
+scope, fixed-scale assumptions and observed diagnostics.
+
 ## Next steps
 
 1. Validate the original Flash Attention kernel's
@@ -131,8 +167,8 @@ commands, tolerances, tested shapes and limitations.
 2. Develop a **separate GB10 Flash Attention implementation**
    with one CTA per query tile and correctness checks against
    a common PyTorch reference; preserve the original source.
-3. Continue to Chapter 9 quantization and Chapter 11
-   SM121-appropriate CUTLASS exercises.
+3. Finish the Chapter 9 original calibration affine-INT8 diagnostic
+   and investigate Chapter 11 SM121-appropriate CUTLASS exercises.
 4. Retain the Chapter 10 distributed/multi-GPU examples
    for a machine with multiple GPUs.
 
@@ -143,6 +179,7 @@ commands, tolerances, tested shapes and limitations.
 - [gb10/README.md](gb10/README.md) — architecture-specific setup.
 - [Chapter 7 tensor core notes](5_tensor_cores/README.md).
 - [Chapter 8 GB10 notes](6_flash/gb10/README.md).
+- [Chapter 9 GB10 quantization tests](7_quant/gb10/README.md).
 
 The GB10 port is validated **incrementally**, not certified for
 all model sizes, alignment cases, dtypes, masks, race conditions,

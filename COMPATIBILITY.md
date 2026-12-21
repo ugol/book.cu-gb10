@@ -549,9 +549,10 @@ python3 7_quant/gb10/run.py --all
 The runner catches build/exit failures, known printed CUDA errors
 and NaN/Inf output. This is **not** a CPU-reference-based test
 suite, and reported successes should be described as build/runtime
-smoke checks, not numerical equivalence. Future steps should add
-independent INT8/packed-INT4 CPU-oracle comparisons and explicit
-bounds/error checks.
+smoke checks, not numerical equivalence. Later GB10 test harnesses independently verified original INT8 and
+packed INT4 values/packing (32/32), followed by four scale-granularity
+schemes (16/16), asymmetric/dynamic modes (26/26), illustrative
+AWQ GEMV (5/5 shapes), and max(abs) reduction (7/7).
 
 **Status: compiled and executed on actual DGX Spark GB10 (SM121).**
 Default two-program checkpoint: **2/2 runtime smoke PASS**.
@@ -576,8 +577,9 @@ bytes and dequantized results on GB10, **32/32 PASS** across
 for binary-exact fixed scales of 0.125 (INT8) and 0.25 (INT4),
 including negative nibbles, saturation, ties and odd-length
 zero padding. `python3 7_quant/gb10/test_quant.py` reproduces
-the check. The other eight schemes and arbitrary scale/calibration
-behavior remain without independent CPU numerical validation.
+the check. The subsequent granularity, asymmetric/dynamic and illustrative AWQ
+oracles are recorded below. Arbitrary quantization scales and original
+calibration behavior are not independently validated.
 
 
 ## Chapter 9 — scale-granularity CPU oracles (GB10 validated, 2026-12-21)
@@ -606,7 +608,7 @@ This new test checks correct scale *application/indexing*, not
 host calibration-scale computation, model quality or throughput.
 
 
-## Chapter 9 — symmetric/asymmetric and dynamic/static CPU oracles (source-only)
+## Chapter 9 — symmetric/asymmetric and dynamic/static CPU oracles (GB10 validated)
 
 Added `7_quant/gb10/test_modes.cu` and `test_modes.py` to validate
 the unchanged original `int8_uint8.cu` and `dynamic_static.cu` CUDA
@@ -711,3 +713,21 @@ reduction checks. Do not equate 85 passed mixed cases with
 numerical correctness of all ten original CUDA examples.
 The original calibration signed INT8 affine quantize/dequantize
 path is still not independently validated.
+
+### Chapter 9 — consolidated verification boundary
+
+**On actual GB10 (SM121), 2026-12-21:** all ten original
+examples compiled and completed their own runtime smoke tests.
+Nine unchanged originals have passed a total of **79/79
+independent CPU-oracle shape/path cases** (32 INT8/packed-INT4,
+16 granularity, 26 modes, 5 illustrative AWQ GEMV).
+Another **7/7** bitwise GPU reduction checks passed.
+A **separate corrected** full-dataset calibration analogue passed
+**6/6** independent CPU-oracle shapes. Original
+`calibrator.cu` scale computations were tested only as
+diagnostics and are incorrect for general input.
+
+Do not count the corrected calibration as validation of the
+original, or confuse mixed-case totals with a benchmark.
+Original calibration affine INT8 semantics, arbitrary scale
+precision and device-only kernel performance remain open.

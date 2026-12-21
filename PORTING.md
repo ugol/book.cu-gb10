@@ -1,7 +1,8 @@
 # Porting *CUDA for LLMs* to NVIDIA DGX Spark
 
-**Status: 20 December 2026.** The port has verified GB10
-execution paths through Chapter 8 (Flash Attention); remaining
+**Status: 21 December 2026.** The port has verified GB10
+execution paths through Chapter 9 (Quantization), with important
+restrictions on the original calibration source. Remaining
 chapters and architecture-specific instructions are tracked in
 [COMPATIBILITY.md](COMPATIBILITY.md).
 
@@ -72,7 +73,7 @@ must be checked separately.
 | 6 — Optimization | `4_optim/` | GEMM K0–K13 28/28 exact-input checks; GEMV 5/5, LayerNorm 3/3, Softmax 5/5, TopK 3/3 | Not an exhaustive size/configuration matrix |
 | 7 — Tensor Cores | `5_tensor_cores/` | 24/24 across eight paths and three shapes | Original K7/K8 plus separately labeled GB10 WMMA analogues K9–K12 and K11 sync control |
 | 8 — Flash Attention | `6_flash/` | 12/12 across initial and larger sequence tests | Original naive/WMMA FA compile and pass numeric checks; race check outstanding |
-| 9 — Quantization | `7_quant/` | Unverified | Next instructional chapter |
+| 9 — Quantization | `7_quant/` | 10/10 original smoke passes, 79/79 independent cases for nine originals; 6/6 corrected calibration shapes, 7/7 absmax reductions | Original calibration is diagnostic only; not mathematically validated |
 | 10 — Distributed | `8_distributed/` | Hardware-limited | Multi-GPU exercise requires multiple GPUs |
 | 11 — CUTLASS | `9_cutlass/` | Unverified / architecture-specific | Provide SM121-appropriate alternatives where necessary |
 
@@ -169,6 +170,36 @@ instead of iterating all query tiles inside one block per head.
 Keep online softmax, validate against a common FP32 reference,
 and report full forward and device-kernel-only times separately.
 
+## Chapter 9 — original examples and corrected calibration
+
+All ten original `7_quant/*.cu` programs built and completed runtime
+smoke tests on GB10. Independent numerical testing is narrower:
+**79/79 cases** across nine original examples, plus **7/7**
+bitwise GPU-vs-CPU absolute-maximum reduction checks. An additional
+**6/6 shapes** verify the corrected GB10 full-input min/max and actual
+nearest-rank absolute p95 calibration against a CPU reference.
+
+The original calibration code is still **diagnostic only**.
+Its one-CTA launch samples just 256 elements, its min/max uses
+signed integer atomic comparisons of negative float bit patterns,
+and its so-called percentile is 95% of a maximum, not the
+empirical 95th percentile. The corrected version is separate;
+neither its passes nor the original smoke test validates original
+affine signed-INT8 calibration semantics.
+
+```bash
+python3 7_quant/gb10/run.py --all
+python3 7_quant/gb10/test_quant.py
+python3 7_quant/gb10/test_granularity.py
+python3 7_quant/gb10/test_modes.py
+python3 7_quant/gb10/test_awq.py
+python3 7_quant/gb10/test_calibration.py
+```
+
+See [7_quant/gb10/README.md](7_quant/gb10/README.md) for the matrix,
+exact coverage, tolerances and limitations. These checks are
+correctness tests, **not device-only performance benchmarks**.
+
 ## Hardware constraints and remaining chapters
 
 - **Hopper WGMMA/TMA:** preserve original code; an SM121
@@ -180,8 +211,12 @@ and report full forward and device-kernel-only times separately.
   validate a multi-GPU demonstration. Preserve source;
   test on additional GPUs and audit AArch64 dependency paths
   before claiming support.
-- **Chapter 9 quantization:** still awaiting GB10 build,
-  numerical validation and performance assessment.
+- **Chapter 9 quantization:** original sources compile and run, and
+  nine original examples passed independent numerical checks.
+  The original calibration kernels are flawed; a separate
+  corrected GB10 implementation passed 6/6 CPU-oracle shapes.
+  Device-only performance benchmarks and original calibration
+  quantize/dequantize semantics remain outstanding.
 
 ## Testing and review checklist
 
@@ -213,7 +248,8 @@ For every independently runnable path:
 - Finish the Chapter 8 correctness/race investigation and
   build a GB10-specific query-tile-parallel Flash Attention
   implementation.
-- Validate Chapter 9's quantization examples on AArch64/SM121.
+- Diagnose the original Chapter 9 calibration affine INT8 semantics;
+  benchmark validated quantization paths if performance claims are needed.
 - Add appropriate Chapter 11 CUTLASS alternatives.
 - Document and validate Chapter 10 distributed training only
   on suitable multi-GPU hardware.
