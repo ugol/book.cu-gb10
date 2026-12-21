@@ -43,8 +43,8 @@ shared-memory configuration.
 
 A separate [GB10 test runner](gb10/README.md) builds the
 upstream NVIDIA CUTLASS **example 79a**: a Blackwell GeForce
-NVFP4 GEMM with documented support for SM121. This is **source-only
-until you build and run it on the Spark**.
+NVFP4 GEMM with documented support for SM121. This **passed numerical verification on the GB10 at 1024³
+(2026-12-21)**.
 
 ```bash
 git clone --depth 1 --branch v4.6.0 https://github.com/NVIDIA/cutlass.git ~/src/cutlass
@@ -62,4 +62,11 @@ are not claimed.
 `CUTLASS_NVCC_ARCHS=121a` in CMake. Plain `121` does not
 register its build target even though CMake configuration succeeds.
 The GB10 runner now enforces the correct architecture and verifies
-target registration before compilation. Hardware retry pending.
+target registration before compilation. The 79a example subsequently compiled and passed on actual GB10.
+
+
+**Verified hardware checkpoint (2026-12-21):** with
+`CUTLASS_NVCC_ARCHS_ENABLED=121a` explicitly set to avoid a
+stale CMake cache entry, the upstream CUTLASS 79a NVFP4/BF16
+GEMM returned `Disposition: Passed` at M=N=K=1024,
+`--iterations=0`. Other shapes and device performance are pending.
