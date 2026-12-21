@@ -604,3 +604,25 @@ The tensor-wise compilation printed only a harmless warning for an
 unused scale-buffer pointer in the test harness; no kernel error.
 This new test checks correct scale *application/indexing*, not
 host calibration-scale computation, model quality or throughput.
+
+
+## Chapter 9 — symmetric/asymmetric and dynamic/static CPU oracles (source-only)
+
+Added `7_quant/gb10/test_modes.cu` and `test_modes.py` to validate
+the unchanged original `int8_uint8.cu` and `dynamic_static.cu` CUDA
+kernels. The asymmetric INT8/UINT8 pair is independently checked
+across six lengths (12 GPU quant/dequant output checks); the
+dynamic/static INT8 pair across those six lengths and an all-zero
+batch (14 checks), with independent bitwise CPU max(abs) reduction
+comparison for seven cases. Quantized bytes are exact;
+dequantized outputs must agree to 1e-6 absolute error.
+
+```bash
+python3 7_quant/gb10/test_modes.py
+```
+
+**Status: source-only; no new GB10 test results claimed.**
+The earlier 48/48 oracle checks across six strategies remain
+hardware verified. The original asymmetric kernel uses
+`roundf(x/scale) + integer_zero_point`; nonintegral zero-point
+semantics, calibration and AWQ remain unvalidated.
