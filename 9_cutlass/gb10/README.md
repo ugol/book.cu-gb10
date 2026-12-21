@@ -14,8 +14,11 @@ with `sm_121`, or silently rewriting the Hopper examples.
 
 CUTLASS **v4.6.0** is the initial tested-*source selection* for
 this runner, **not yet validated on the user's actual GB10**.
-The build script configures `CUTLASS_NVCC_ARCHS=121`, uses
-CUDA 13.x, and builds only example 79a. It does not substitute
+The build script configures `CUTLASS_NVCC_ARCHS=121a`, uses
+CUDA 13.x, and builds only example 79a. CUTLASS v4.6.0's
+`examples/79_blackwell_geforce_gemm/CMakeLists.txt` only registers
+79a for architecture strings `120a`, `120f`, or **`121a`**:
+plain `121` configures successfully but silently omits the target. It does not substitute
 the original B200 binary or claim performance parity.
 
 ## First run on nvidio
@@ -43,7 +46,8 @@ to avoid large template compilation memory spikes on the Spark.
 Use `--build-dir` to direct artifacts elsewhere. Do not copy
 an SM100 or SM90 binary into this build directory.
 
-The runner requires an explicit **`Disposition: Passed`**
+The runner checks that CMake registered target 79a before building,
+and requires an explicit **`Disposition: Passed`**
 line from the upstream example's CPU/GPU verification. It
 intentionally rejects successful exit codes lacking that marker,
 because upstream example 79a returns success without running its
@@ -74,3 +78,20 @@ scaling cannot be established with one DGX Spark.
 - [CUTLASS C++ GEMM API](https://docs.nvidia.com/cutlass/latest/media/docs/cpp/gemm_api.html)
 - [NVIDIA CUTLASS example 79a](https://github.com/NVIDIA/cutlass/blob/main/examples/79_blackwell_geforce_gemm/79a_blackwell_geforce_nvfp4_bf16_gemm.cu)
 - [CUTLASS release notes](https://docs.nvidia.com/cutlass/4.6.0/CHANGELOG.html)
+
+
+### Fix for a missing 79a target
+
+If CMake configuration succeeds but `cmake --build` says
+`No rule to make target '79a_blackwell_geforce_nvfp4_bf16_gemm'`,
+it means the previous runner configured plain SM121 (`121`)
+while the CUTLASS example requires the architecture-specific
+variant **`121a`**. The corrected runner reconfigures the
+existing build directory using `121a` (no deletion needed).
+
+```bash
+python3 9_cutlass/gb10/run.py --compile-only
+python3 9_cutlass/gb10/run.py --skip-build
+```
+
+**Status: fix source-only; build still needs a real GB10 retry.**

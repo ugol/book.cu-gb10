@@ -275,3 +275,10 @@ avoiding conflicts with source directories such as
 `transpose/`, `gemm/` and `softmax/`.
 Run `make -C 1_naive run`, `make -C 1_naive run_gemm`
 or execute `./1_naive/bin/gemm` directly.
+
+
+**Chapter 11 CUTLASS 79a CMake note:** The Blackwell GeForce
+example is registered only for `120a`, `120f`, or `121a`.
+For GB10 configure with `CUTLASS_NVCC_ARCHS=121a`, not bare
+`121`; otherwise CMake silently omits the target. Hardware
+compilation and numerical checks remain pending.

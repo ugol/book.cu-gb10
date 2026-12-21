@@ -200,3 +200,10 @@ python3 9_cutlass/gb10/run.py --skip-build
 The GB10 port is validated **incrementally**, not certified for
 all model sizes, alignment cases, dtypes, masks, race conditions,
 or hardware configurations.
+
+
+**Chapter 11 build caveat:** CUTLASS v4.6.0 example 79a is
+gated on `CUTLASS_NVCC_ARCHS=121a`, not bare `121`.
+The initial CMake configuration succeeded without creating the
+79a target; the runner now uses `121a`. A successful GPU
+correctness run has not yet been reported.

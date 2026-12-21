@@ -742,7 +742,7 @@ DGX Spark GB10 `sm_121`. Preserve these untouched.
 
 `9_cutlass/gb10/run.py` builds NVIDIA upstream CUTLASS
 `79a_blackwell_geforce_nvfp4_bf16_gemm` explicitly targeting
-SM121 and requires an actual `Disposition: Passed`
+SM121 via `CUTLASS_NVCC_ARCHS=121a` and requires an actual `Disposition: Passed`
 verification marker rather than trusting exit status alone.
 The initial pin is CUTLASS v4.6.0, CUDA 13.x. No GB10 build
 or GPU execution result has yet been reported for this test.
@@ -755,3 +755,10 @@ python3 9_cutlass/gb10/run.py --skip-build
 See [9_cutlass/gb10/README.md](9_cutlass/gb10/README.md)
 for dependency setup and interpretation. FP4 performance
 benchmarks and parity with original SM100 72a remain pending.
+
+
+**First compilation diagnostic:** CUDA 13.0.88 / CUTLASS 4.6.0
+CMake configuration for bare `CUTLASS_NVCC_ARCHS=121` succeeded,
+but target 79a was absent. The upstream example 79 CMake only
+registers for `120a|120f|121a`. A follow-up runner change uses
+`121a` and checks target availability; hardware retry pending.

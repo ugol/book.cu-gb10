@@ -56,3 +56,10 @@ The runner rejects a zero-exit-code no-op: a GPU correctness pass
 requires the CUTLASS output to explicitly contain
 `Disposition: Passed`. Performance and 72a-to-79a equivalence
 are not claimed.
+
+
+**CUTLASS v4.6.0 build fix:** example 79a requires
+`CUTLASS_NVCC_ARCHS=121a` in CMake. Plain `121` does not
+register its build target even though CMake configuration succeeds.
+The GB10 runner now enforces the correct architecture and verifies
+target registration before compilation. Hardware retry pending.

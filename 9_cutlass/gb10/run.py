@@ -32,8 +32,8 @@ def main():
     parser.add_argument("--cutlass", type=Path, default=Path.home() / "src/cutlass",
                         help="Existing upstream CUTLASS checkout")
     parser.add_argument("--build-dir", type=Path, default=None)
-    parser.add_argument("--arch", default="121",
-                        help="CUTLASS_NVCC_ARCHS target; 121 for DGX Spark")
+    parser.add_argument("--arch", default="121a",
+                        help="CUTLASS_NVCC_ARCHS target; 121a for DGX Spark")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--m", type=int, default=1024)
     parser.add_argument("--n", type=int, default=1024)
@@ -45,8 +45,8 @@ def main():
     args = parser.parse_args()
     if args.jobs <= 0 or min(args.m, args.n, args.k) <= 0 or args.iterations < 0:
         parser.error("jobs, m, n, k must be positive; iterations nonnegative")
-    if args.arch != "121":
-        parser.error("This initial checkpoint only targets SM121; use --arch 121")
+    if args.arch != "121a":
+        parser.error("CUTLASS example 79a requires the architecture-specific SM121 target; use --arch 121a")
 
     cutlass = args.cutlass.expanduser().resolve()
     if not (cutlass / "CMakeLists.txt").is_file() or not (
@@ -67,13 +67,27 @@ def main():
 
     if not args.skip_build:
         run(["cmake", "-S", cutlass, "-B", build,
-             "-DCUTLASS_NVCC_ARCHS=121",
-             "-DCMAKE_CUDA_ARCHITECTURES=121",
+             f"-DCUTLASS_NVCC_ARCHS={args.arch}",
+             f"-DCMAKE_CUDA_ARCHITECTURES={args.arch}",
              "-DCUTLASS_ENABLE_EXAMPLES=ON",
              "-DCUTLASS_ENABLE_TESTS=OFF",
              "-DCUTLASS_ENABLE_TOOLS=OFF",
              "-DCUTLASS_ENABLE_LIBRARY=OFF",
              "-DCMAKE_BUILD_TYPE=Release"])
+        # CUTLASS v4.6.0 registers example 79a only for 120a, 120f,
+        # or 121a. Fail with an actionable diagnostic if it is filtered.
+        help_result = subprocess.run(
+            ["cmake", "--build", str(build), "--target", "help"],
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True,
+        )
+        if TARGET not in help_result.stdout:
+            raise RuntimeError(
+                f"CUTLASS CMake did not register target {TARGET}. "
+                f"Check CUTLASS_NVCC_ARCHS={args.arch}: upstream example "
+                "79 CMakeLists.txt requires 120a, 120f or 121a. "
+                "A clean reconfigure with --arch 121a is required."
+            )
         run(["cmake", "--build", build, "--target", TARGET,
              "--parallel", args.jobs])
 
