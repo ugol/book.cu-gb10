@@ -40,8 +40,8 @@ __global__ void gb10_partial_extrema(const float *values, float *lo,
     __shared__ float smin[256], smax[256];
     const int t = threadIdx.x, i = blockIdx.x * blockDim.x + t;
     const float x = i < n ? values[i] : 0.0f;
-    smin[t] = i < n ? x : CUDART_INF_F;
-    smax[t] = i < n ? x : -CUDART_INF_F;
+    smin[t] = i < n ? x : INFINITY;
+    smax[t] = i < n ? x : -INFINITY;
     __syncthreads();
     for (int stride = 128; stride; stride >>= 1) {
         if (t < stride) {
@@ -59,7 +59,7 @@ __global__ void gb10_finalize_extrema(const float *lo, const float *hi,
     // One thread sequentially folds the per-block reductions, suitable
     // for a simple educational implementation (not a speed benchmark).
     if (blockIdx.x == 0 && threadIdx.x == 0) {
-        float a = CUDART_INF_F, b = -CUDART_INF_F;
+        float a = INFINITY, b = -INFINITY;
         for (int i = 0; i < blocks; ++i) {
             a = fminf(a, lo[i]); b = fmaxf(b, hi[i]);
         }
