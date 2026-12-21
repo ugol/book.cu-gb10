@@ -240,10 +240,11 @@ The original `awq.cu` uses on-the-fly `roundf(weight * 7)` or
 `roundf((weight/scale) * 7)` inside an FP32 matrix-vector loop;
 it is an **illustrative simulated INT4 approximation**, not a
 packed INT4 weight implementation or production AWQ pipeline.
-Independent testing should validate its exact numerical output
-against CPU arithmetic before drawing algorithmic conclusions.
+Independent testing has now validated its exact illustrative FP32
+numerical output against CPU arithmetic for five shapes; this does
+not establish production AWQ equivalence.
 
-## Illustrative AWQ / naive FP32 GEMV oracle (source-only)
+## Illustrative AWQ / naive FP32 GEMV oracle (GB10 verified)
 
 `test_awq.cu` includes the **unchanged** upstream `awq.cu`
 and compares both original CUDA kernels with a separate CPU FP32
@@ -267,7 +268,18 @@ original kernel stores actual 4-bit packed weights: the demonstration
 rounds weights on the fly in FP32, and its behavior is not a
 production AWQ validation or INT4 throughput benchmark.
 
-**Status: new test source only, not yet run on the real GB10.**
-The calibration example requires a different, diagnostic-first
-investigation due to its first-block-only scale calculation and
-incorrect negative-float atomic ordering.
+**Status: independently validated on actual DGX Spark GB10 (SM121),
+2026-12-21. All 5/5 shapes passed** the CPU FP32 oracle checks
+for **both original naive and illustrative AWQ kernels**:
+K×N = 1×1, 6×4, 5×17, 11×129, 33×257.
+The test did not separately assess numerical improvements or hardware
+INT4 acceleration. Together with earlier tests, this gives 79/79
+independent test cases spanning nine original Chapter 9 examples
+(74 prior quantization cases plus five AWQ shape cases), in addition
+to 7/7 GPU reduction checks. These are different types of test cases,
+not 79 interchangeable quantization accuracy measurements.
+
+The calibration example remains without an independent correctness
+oracle and requires a diagnostic-first investigation due to
+its first-block-only computation and incorrect negative-float
+atomic ordering.
