@@ -283,3 +283,53 @@ The calibration example remains without an independent correctness
 oracle and requires a diagnostic-first investigation due to
 its first-block-only computation and incorrect negative-float
 atomic ordering.
+
+
+## Calibration diagnosis and corrected GB10 GPU analogue (source-only)
+
+`test_calibration.cu` includes the original `calibrator.cu` unchanged
+and separately implements **corrected GB10** global min/max reduction
+and empirical 95th-percentile of absolute values.
+
+```bash
+python3 7_quant/gb10/test_calibration.py
+```
+
+Six deterministic sample counts are exercised:
+`N=7,255,256,257,1025,4099`. Inputs include negative and positive
+numbers and outliers **beyond the first CUDA block**. Independent
+CPU extrema use `std::minmax_element` and the nearest-rank absolute
+95th percentile uses `std::sort`, at rank `ceil(0.95 * N) - 1`.
+
+Corrected CUDA uses a two-stage full-input min/max reduction
+(block-local shared reductions followed by a final reduction
+over block extrema), plus CUDA Toolkit **Thrust** device-side sorting
+of the absolute values for the actual empirical percentile.
+It checks both extrema, empirical percentile and derived
+min/max and p95 quantization scale parameters against CPU
+with tolerance `2e-6 * max(1, abs(expected))`.
+
+The test also **runs the original two CUDA calibration kernels**,
+printing their scale/zero-point results as **diagnostics only**.
+Those original values are **not expected** to match full-dataset CPU
+calibration, because:
+
+- The original demo launches one block of 256 threads regardless of
+  calibration dataset length, ignoring all later elements.
+- The min/max kernel uses signed-integer `atomicMin/atomicMax`
+  on raw float bits, which does not preserve numerical ordering
+  for negative values.
+- The claimed "95th percentile" is actually `0.95 * max(abs(x))`
+  of the first block, not the empirical percentile.
+- The original demo quantizes into signed INT8 even though its
+  min/max affine scale is defined using a 256-level UINT8-style
+  interval. Its original `quantize_and_test` behavior is **not**
+  independently validated here.
+
+**Status: source-only; no new GB10 test outcome claimed.** A passing
+run means six CPU-oracle shape checks passed for the *corrected
+GPU extrema and empirical percentile calculations*, **not**
+that the original calibration kernels are mathematically correct.
+Thrust is part of the CUDA Toolkit; this test adds no third-party
+dependencies. It is an educational reference, not a calibration
+performance benchmark.
