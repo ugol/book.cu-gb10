@@ -762,3 +762,18 @@ CMake configuration for bare `CUTLASS_NVCC_ARCHS=121` succeeded,
 but target 79a was absent. The upstream example 79 CMake only
 registers for `120a|120f|121a`. A follow-up runner change uses
 `121a` and checks target availability; hardware retry pending.
+
+
+### CUTLASS tools include-path fix (2026-12-21)
+
+CUTLASS 4.6.0's example 79a includes
+`cutlass/util/command_line.h` from
+`tools/util/include/cutlass/util/command_line.h`.
+The parent `examples/CMakeLists.txt` links the interface target
+`cutlass_tools_util_includes` into examples; this target and its
+include directory are created only with `CUTLASS_ENABLE_TOOLS=ON`.
+The first SM121a build was blocked at the missing header when the
+runner configured `CUTLASS_ENABLE_TOOLS=OFF`.
+The runner now enables tools during configure but still builds only
+`79a_blackwell_geforce_nvfp4_bf16_gemm`, avoiding a full tools build.
+The revised build **has not yet been rerun on GB10**.
