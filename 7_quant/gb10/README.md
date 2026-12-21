@@ -106,10 +106,9 @@ completed validation scope.
    issues without conflating them with runtime failures.
 3. Run `--all`; retain complete printed outputs to compare
    dynamic/static, symmetric/asymmetric and calibration paths.
-4. Run the independent CPU-reference quantize/dequantize checks for the
-   tested original kernels, and compare the corrected calibration
-   implementation against CPU without claiming original correctness. Extend validation incrementally to the other
-   schemes rather than relying solely on self-reported MSE.
+4. Run the independent CPU-reference checks for the nine tested
+   original examples; validate the separate corrected calibration
+   against CPU without claiming the original kernels are correct.
 5. Benchmark only after numerical validation, and distinguish
    setup/transfer/host-time from actual device-kernel execution.
 
