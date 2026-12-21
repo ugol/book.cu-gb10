@@ -242,3 +242,32 @@ it is an **illustrative simulated INT4 approximation**, not a
 packed INT4 weight implementation or production AWQ pipeline.
 Independent testing should validate its exact numerical output
 against CPU arithmetic before drawing algorithmic conclusions.
+
+## Illustrative AWQ / naive FP32 GEMV oracle (source-only)
+
+`test_awq.cu` includes the **unchanged** upstream `awq.cu`
+and compares both original CUDA kernels with a separate CPU FP32
+matrix-vector calculation. It tests five shapes:
+`K×N = 1×1, 6×4, 5×17, 11×129, 33×257`.
+Each output column is compared with combined absolute/relative
+tolerance `2e-4 + 2e-5 * abs(expected)` to allow small FP32
+instruction-order differences. Non-warp-multiple output dimensions
+and multi-block launches are included.
+
+```bash
+python3 7_quant/gb10/test_awq.py
+```
+
+The test reconstructs the original demonstration's
+activation-dependent per-input scales and its naive versus AWQ
+weight-rounding formulas on the CPU. **It does not assert that
+AWQ must always improve MSE**; it checks that both implementations
+produce their specified numerical outputs. In particular, neither
+original kernel stores actual 4-bit packed weights: the demonstration
+rounds weights on the fly in FP32, and its behavior is not a
+production AWQ validation or INT4 throughput benchmark.
+
+**Status: new test source only, not yet run on the real GB10.**
+The calibration example requires a different, diagnostic-first
+investigation due to its first-block-only scale calculation and
+incorrect negative-float atomic ordering.
