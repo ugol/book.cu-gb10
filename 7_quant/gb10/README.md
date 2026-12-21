@@ -285,7 +285,7 @@ its first-block-only computation and incorrect negative-float
 atomic ordering.
 
 
-## Calibration diagnosis and corrected GB10 GPU analogue (source-only)
+## Calibration diagnosis and corrected GB10 GPU analogue (GB10 verified)
 
 `test_calibration.cu` includes the original `calibrator.cu` unchanged
 and separately implements **corrected GB10** global min/max reduction
@@ -326,10 +326,30 @@ calibration, because:
   interval. Its original `quantize_and_test` behavior is **not**
   independently validated here.
 
-**Status: source-only; no new GB10 test outcome claimed.** A passing
-run means six CPU-oracle shape checks passed for the *corrected
-GPU extrema and empirical percentile calculations*, **not**
-that the original calibration kernels are mathematically correct.
-Thrust is part of the CUDA Toolkit; this test adds no third-party
-dependencies. It is an educational reference, not a calibration
-performance benchmark.
+**Status: validated on actual DGX Spark GB10 (SM121), 2026-12-21.**
+The corrected full-dataset global min/max and actual nearest-rank
+absolute p95 implementation passed **6/6 independent CPU-oracle shape
+tests** at N=7, 255, 256, 257, 1025 and 4099. All checked extrema,
+percentile values and derived scale/zero-point values agreed with
+the CPU reference within the documented tolerance.
+
+Representative observed diagnostics at N=1025:
+- Corrected min/max scale **1.2549**, zero-point **102**,
+  absolute-p95 scale **0.112205**.
+- Original unchanged kernels: min/max scale **0.0588235**,
+  zero-point **4.25**, 0.95×first-block-max scale **0.110335**.
+
+The original outputs are **diagnostics, not correctness passes**.
+The original signed INT8 affine quantize/dequantize semantics remain
+separately unvalidated. CUDA Toolkit Thrust provides device sorting;
+this educational test is not a calibration performance benchmark.
+
+Across Chapter 9 there are now **79/79 passed CPU-oracle cases
+for nine original examples**, plus **6/6 passed shapes for the
+separate corrected calibration implementation**, and **7/7**
+GPU reduction checks. Although this totals 85 passed shape/test
+cases, they are not the same kind of test or proof of correctness
+of all ten original CUDA implementations.
+
+NVCC emitted an unused `CALIBRATION_BLOCKS` warning in the
+unchanged original demo `calibrator.cu`; it is harmless.
