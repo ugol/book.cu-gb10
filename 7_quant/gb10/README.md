@@ -80,11 +80,42 @@ match an independently computed CPU reference.
 - The example `awq.cu` is an educational approximation; it does not
   independently establish algorithmic equivalence to production AWQ
   pipelines or hardware FP4 operations.
-- All ten programs are currently **source-only / unverified on GB10**.
-  Their actual SM121 compiler and runtime results must come from
-  running on the Spark.
+- All ten programs **compiled and passed runtime smoke checks on GB10**.
+  Independent numerical validation is still pending.
 - The original book files have not been edited.
 
 See [COMPATIBILITY.md](../../COMPATIBILITY.md) for the tracked
 per-chapter status and [PORTING.md](../../PORTING.md) for the
 porting/testing methodology.
+
+## Actual DGX Spark SM121 results (2026-12-21)
+
+User-run checks on DGX Spark GB10 (NVCC `-arch=sm_121`):
+
+- Default first two original programs: **2/2 runtime smoke PASS**.
+- Full original source set: **10/10 compile-only PASS**.
+- Full original source set: **10/10 runtime smoke PASS**.
+
+| Original example | Build | Runtime smoke | Reported result |
+| --- | --- | --- | --- |
+| `fp32_int8` | PASS | PASS | MSE 0.000461, maximum error 0.037201 |
+| `fp32_int4` | PASS | PASS | MSE 0.006809, maximum error 0.142857, two INT4 values packed/byte |
+| `dynamic_static` | PASS | PASS | Batch 3: static MSE 0.093291, dynamic MSE 0.000704 |
+| `int8_uint8` | PASS | PASS | Symmetric MSE 0.000435, asymmetric MSE 0.000253 |
+| `calibrator` | PASS | PASS | Min-max MSE 0.601643, percentile MSE 0.099074 |
+| `tensorwise` | PASS | PASS | MSE 0.000518 |
+| `groupwise` | PASS | PASS | Group MSE 0.103969 versus tensor-wide MSE 0.375792 |
+| `blockwise` | PASS | PASS | MSE 0.000213 |
+| `channelwise` | PASS | PASS | MSE 0.000084 |
+| `awq` | PASS | PASS | Illustrative AWQ MSE 0.000516 versus naive MSE 2.846943 |
+
+The first default run used different random data and therefore
+had slightly different FP32→INT8 and INT4 metrics. The table above
+uses the **full ten-program run**, not a mixture of runs.
+
+**Verification boundary:** These results establish compilation and
+successful execution, and record the examples' *self-reported*
+quantization error metrics. They do **not** independently validate
+GPU outputs against CPU quantize/dequantize values, INT4 nibble
+packing, error bounds across edge cases, or production AWQ behavior.
+No device-only performance benchmark was performed.
