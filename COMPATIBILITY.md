@@ -14,7 +14,7 @@
 | `6_flash` | Chapter 8 — Flash Attention | Preserve original naive/WMMA FA and test via separate SM121 runner | **Verified initial GB10 tests (2026-12-20):** original naive and original WMMA FA compiled; 12/12 numerical checks passed across six shapes (including N=128,256,512); race checks pending |
 | `7_quant` | Chapter 9 — quantization | Preserve 10 original standalone CUDA examples; SM121 smoke runner in `7_quant/gb10/` | **GB10 verified (2026-12-21):** 10/10 compile-only PASS and 10/10 runtime smoke PASS; 74/74 independent quantization cases PASS (INT8, packed INT4, tensor/group/block/channel-wise, asymmetric UINT8, dynamic/static INT8) plus 7/7 max(abs) reduction checks; original calibration diagnostic only; corrected GB10 calibration CPU oracle 6/6 shapes PASS; AWQ CPU FP32 oracle 5/5 shapes PASS |
 | `8_distributed` | Chapter 10 — multi-GPU | Document need for 2+ GPUs and ARM64 MPI dependencies | **Hardware-limited:** single DGX Spark cannot validate multi-GPU path |
-| `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 examples and add SM121 equivalents | **Architecture-specific / unverified** |
+| `9_cutlass` | Chapter 11 — CUTLASS | Preserve SM80/SM90/SM100 originals; separate SM121 native NVIDIA example 79a | **Source-only GB10 79a runner added; SM121 compilation and GPU correctness pending** |
 
 ## Porting rules
 
@@ -731,3 +731,27 @@ Do not count the corrected calibration as validation of the
 original, or confuse mixed-case totals with a benchmark.
 Original calibration affine INT8 semantics, arbitrary scale
 precision and device-only kernel performance remain open.
+
+
+## Chapter 11 — native CUTLASS 79a first checkpoint (source-only, 2026-12-21)
+
+The original Chapter 11 examples are hardware-specific:
+Hopper `sm_90a` and data-center Blackwell `sm_100a`
+CUTLASS example 72a are **not interchangeable** with the
+DGX Spark GB10 `sm_121`. Preserve these untouched.
+
+`9_cutlass/gb10/run.py` builds NVIDIA upstream CUTLASS
+`79a_blackwell_geforce_nvfp4_bf16_gemm` explicitly targeting
+SM121 and requires an actual `Disposition: Passed`
+verification marker rather than trusting exit status alone.
+The initial pin is CUTLASS v4.6.0, CUDA 13.x. No GB10 build
+or GPU execution result has yet been reported for this test.
+
+```bash
+python3 9_cutlass/gb10/run.py --compile-only
+python3 9_cutlass/gb10/run.py --skip-build
+```
+
+See [9_cutlass/gb10/README.md](9_cutlass/gb10/README.md)
+for dependency setup and interpretation. FP4 performance
+benchmarks and parity with original SM100 72a remain pending.

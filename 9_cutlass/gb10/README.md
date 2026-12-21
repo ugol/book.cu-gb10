@@ -1,0 +1,76 @@
+# Chapter 11 — CUTLASS on DGX Spark (GB10 / SM121)
+
+This folder adds a **separate native SM121 checkpoint** for Chapter 11
+without altering the original Hopper (`sm_90a`) or data-center
+Blackwell (`sm_100a`) teaching kernels.
+
+## Why CUTLASS example 79a?
+
+NVIDIA CUTLASS example **79a_blackwell_geforce_nvfp4_bf16_gemm**
+is an NVFP4 input / BF16 output GEMM that explicitly supports
+SM120 and **SM121**. This makes it a better first GB10 checkpoint
+than attempting to compile the chapter's B200-only example 72a
+with `sm_121`, or silently rewriting the Hopper examples.
+
+CUTLASS **v4.6.0** is the initial tested-*source selection* for
+this runner, **not yet validated on the user's actual GB10**.
+The build script configures `CUTLASS_NVCC_ARCHS=121`, uses
+CUDA 13.x, and builds only example 79a. It does not substitute
+the original B200 binary or claim performance parity.
+
+## First run on nvidio
+
+```bash
+cd ~/src
+git clone --depth 1 --branch v4.6.0 https://github.com/NVIDIA/cutlass.git
+
+cd ~/src/book.cu-gb10
+
+# Check only compilation first:
+python3 9_cutlass/gb10/run.py --compile-only
+
+# If compilation succeeds, verify GPU output:
+python3 9_cutlass/gb10/run.py --skip-build
+
+# Alternate valid shapes:
+python3 9_cutlass/gb10/run.py --skip-build --m 1024 --n 512 --k 1024
+```
+
+If you already have NVIDIA CUTLASS installed elsewhere, pass
+`--cutlass /absolute/path/to/cutlass`. The build defaults to
+`9_cutlass/gb10/build-79a/` and parallel jobs default to **2**
+to avoid large template compilation memory spikes on the Spark.
+Use `--build-dir` to direct artifacts elsewhere. Do not copy
+an SM100 or SM90 binary into this build directory.
+
+The runner requires an explicit **`Disposition: Passed`**
+line from the upstream example's CPU/GPU verification. It
+intentionally rejects successful exit codes lacking that marker,
+because upstream example 79a returns success without running its
+kernel on unsupported toolchains/devices. With
+`--iterations 0`, the first runtime checkpoint checks correctness
+without interpreting kernel performance.
+
+To measure later, pass `--iterations 10`; distinguish the
+reported upstream example timing from a comparable
+device-only performance study.
+
+## Status and boundaries
+
+| Path | GB10 status |
+| --- | --- |
+| Book `9_cutlass/unofficial/` Hopper SM90a examples | Original preserved; unverified on SM121 |
+| Book `9_cutlass/official/` examples | Architecture-specific originals preserved |
+| Book `9_cutlass/fp4/` CUTLASS example 72a SM100a | B200-only configuration; **not** a GB10 FP4 proof |
+| Separate NVIDIA example 79a compiled for SM121 | **Source-only; hardware build pending** |
+| Example 79a GPU numerical verification | **Pending GB10 run** |
+| GB10 performance comparison with cuBLAS and original kernels | **Not measured** |
+
+Chapter 10 is intentionally skipped because true multi-GPU
+scaling cannot be established with one DGX Spark.
+
+## References
+
+- [CUTLASS C++ GEMM API](https://docs.nvidia.com/cutlass/latest/media/docs/cpp/gemm_api.html)
+- [NVIDIA CUTLASS example 79a](https://github.com/NVIDIA/cutlass/blob/main/examples/79_blackwell_geforce_gemm/79a_blackwell_geforce_nvfp4_bf16_gemm.cu)
+- [CUTLASS release notes](https://docs.nvidia.com/cutlass/4.6.0/CHANGELOG.html)
