@@ -788,3 +788,16 @@ This is a **runtime failure, not a correctness pass**; the cause
 has not yet been established. A diagnostic-only follow-up prints
 upstream output even on nonzero/signal termination and preserves
 strict `Disposition: Passed` checking. No kernel behavior altered.
+
+
+**79a runtime assertion diagnosis (2026-12-21):** the upstream binary
+prints `ERROR : Arch conditional MMA instruction used without targeting
+appropriate compute capability. Aborting.` This originates in the
+CUTLASS cooperative-kernel architecture guard and represents a runtime
+failure, **not** a numerical comparison. A similar issue is reported
+in NVIDIA/cutlass#2820 for SM120 and CUDA 13.0.88. The new
+`9_cutlass/gb10/probe_arch.py` independently compiles a minimal CUDA
+SM121a kernel and reports `__CUDA_ARCH__` and
+`__CUDA_ARCH_FEAT_SM121_ALL` as observed in the device pass.
+The probe is **source-only** until executed on GB10; it is not a
+workaround for upstream CUTLASS instruction selection.
