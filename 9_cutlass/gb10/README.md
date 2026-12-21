@@ -187,3 +187,48 @@ probe and flag output before proposing an upstream source-level fix.
 
 **Status: original 79a runtime currently FAILS; numerical
 correctness unverified.** Probe source is not yet hardware tested.
+
+
+### Confirmed SM121a build-cache cause (GB10 results)
+
+The independent architecture probe **passed** on actual GB10:
+
+```text
+GPU NVIDIA GB10, compute capability 12.1
+DEVICE CUDA_ARCH=1210 SM121_ALL=1 SM120_ALL=0
+PASS: NVCC sm_121a device code reports SM121_ALL
+```
+
+But the generated CUTLASS 79a `flags.make` still contained:
+
+```text
+--generate-code=arch=compute_121,code=[sm_121]
+--generate-code=arch=compute_121,code=[compute_121]
+```
+
+**Why:** CUTLASS 4.6.0 stores the effective target in a
+separate CMake cache entry `CUTLASS_NVCC_ARCHS_ENABLED`,
+initialized once from `CUTLASS_NVCC_ARCHS`. When the same
+build directory was reconfigured from `121` to `121a`,
+the enabled cache entry kept the original `121`. The example
+was registered, but device code lacked SM121a features.
+
+The updated runner configures **both** entries explicitly:
+
+```text
+-DCUTLASS_NVCC_ARCHS=121a
+-DCUTLASS_NVCC_ARCHS_ENABLED=121a
+-DCMAKE_CUDA_ARCHITECTURES=121a
+```
+
+It checks the resulting cache and Make-generated device flags
+for `sm_121a` **before** compiling. Existing builds can be
+reconfigured; there is no need to delete the directory.
+
+```bash
+python3 9_cutlass/gb10/run.py --compile-only
+python3 9_cutlass/gb10/run.py --skip-build
+```
+
+**Status: fix source-only; 79a runtime correctness still pending
+GB10 confirmation.** The original CUTLASS kernel is untouched.
