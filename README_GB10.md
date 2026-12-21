@@ -30,7 +30,7 @@ or performance path is universally supported.
 | 8 — Flash Attention | `6_flash/` | **Verified initial paths:** unchanged original naive FP32 and WMMA Flash Attention; 12/12 checks across six tested configurations; race checking pending |
 | 9 — Quantization | `7_quant/` | **Verified scope:** 10/10 original build/runtime smoke; 79/79 CPU-oracle cases across nine originals; 6/6 corrected-calibration shapes, 7/7 absmax reductions. Original calibration math remains defective |
 | 10 — Distributed | `8_distributed/` | Multi-GPU lessons require more than one GPU; not testable end-to-end on one Spark |
-| 11 — CUTLASS | `9_cutlass/` | Architecture-specific examples pending SM121 alternatives and validation |
+| 11 — CUTLASS | `9_cutlass/` | **Source-only:** separate native SM121 CUTLASS 79a NVFP4 correctness runner; hardware test pending; original SM90/SM100 examples preserved |
 
 See [COMPATIBILITY.md](COMPATIBILITY.md) for precise test coverage,
 architectural restrictions, measured performance and open questions.
@@ -159,6 +159,22 @@ python3 7_quant/gb10/test_calibration.py
 
 See [the Chapter 9 test matrix](7_quant/gb10/README.md) for precise
 scope, fixed-scale assumptions and observed diagnostics.
+
+## Chapter 11 — native CUTLASS NVFP4 checkpoint
+
+The book's `9_cutlass/fp4/` example 72a is SM100a-specific,
+not a valid direct GB10 port. A separate SM121 runner builds
+NVIDIA's Blackwell GeForce CUTLASS example 79a and requires
+an explicit device correctness disposition rather than accepting
+a zero exit code on an unsupported configuration.
+
+```bash
+python3 9_cutlass/gb10/run.py --compile-only
+python3 9_cutlass/gb10/run.py --skip-build
+```
+
+**Status: source-only; real GB10 build and run are pending.**
+[Chapter 11 GB10 notes](9_cutlass/gb10/README.md).
 
 ## Next steps
 
