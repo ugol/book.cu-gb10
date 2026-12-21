@@ -137,3 +137,53 @@ If the original program still aborts with no useful text, capture
 `gdb --batch -ex run -ex bt --args <binary> --m=1024 --n=1024
 --k=1024 --iterations=0` for the failing stack trace. A signal
 termination must never be treated as a numerical correctness pass.
+
+
+### Diagnose the architecture-conditional MMA abort
+
+The original CUTLASS 79a device run prints:
+
+```text
+ERROR : Arch conditional MMA instruction used without targeting
+appropriate compute capability. Aborting.
+```
+
+This originates in CUTLASS v4.6.0's cooperative GEMM kernel
+(`include/cutlass/gemm/kernel/sm90_gemm_tma_warpspecialized_cooperative.hpp`),
+whose device preprocessor guard requires appropriate architecture
+features. A similar failure was reported for SM120 CUTLASS
+examples under CUDA 13.0.88 in
+[NVIDIA/cutlass#2820](https://github.com/NVIDIA/cutlass/issues/2820).
+Do **not** disable that guard or assume the root cause without
+checking the actual emitted code.
+
+First, compile and execute a minimal **non-CUTLASS** device probe:
+
+```bash
+python3 9_cutlass/gb10/probe_arch.py
+```
+
+It prints the detected GPU, device compilation `__CUDA_ARCH__`,
+and whether `__CUDA_ARCH_FEAT_SM121_ALL` is defined in
+an independently compiled kernel using `nvcc -arch=sm_121a`.
+Expect `CUDA_ARCH=1210` and `SM121_ALL=1` for the expected
+architecture-feature path. A passing probe **does not prove**
+that the CUTLASS binary contains the same device-code target.
+
+Check the actual CUTLASS 79a compilation flags:
+
+```bash
+grep -E 'gencode|generate-code|121a|121' \\
+  9_cutlass/gb10/build-79a/examples/79_blackwell_geforce_gemm/CMakeFiles/79a_blackwell_geforce_nvfp4_bf16_gemm.dir/flags.make
+
+cuobjdump --list-elf \\
+  9_cutlass/gb10/build-79a/examples/79_blackwell_geforce_gemm/79a_blackwell_geforce_nvfp4_bf16_gemm
+```
+
+The first command should show code generation for `sm_121a`;
+`cuobjdump` shows embedded GPU code objects. Neither inspection
+alone certifies correct feature code generation. Provide the
+probe and flag output before proposing an upstream source-level fix.
+
+**Status: original 79a runtime currently FAILS; numerical
+correctness unverified.** Probe source is not yet hardware tested.
