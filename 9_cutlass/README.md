@@ -31,3 +31,28 @@ cd fp4
 ./verify.sh       # correctness check
 ./benchmark.sh    # performance benchmark
 ```
+
+
+## DGX Spark GB10 (SM121) — native CUTLASS checkpoint
+
+The original Hopper `sm_90a` and B200 `sm_100a` examples
+above are preserved. For DGX Spark, do **not** retarget
+`fp4/build.sh` (CUTLASS 72a) to `sm_121`: that example targets
+data-center Blackwell, not necessarily GB10's instruction and
+shared-memory configuration.
+
+A separate [GB10 test runner](gb10/README.md) builds the
+upstream NVIDIA CUTLASS **example 79a**: a Blackwell GeForce
+NVFP4 GEMM with documented support for SM121. This is **source-only
+until you build and run it on the Spark**.
+
+```bash
+git clone --depth 1 --branch v4.6.0 https://github.com/NVIDIA/cutlass.git ~/src/cutlass
+python3 9_cutlass/gb10/run.py --compile-only
+python3 9_cutlass/gb10/run.py --skip-build
+```
+
+The runner rejects a zero-exit-code no-op: a GPU correctness pass
+requires the CUTLASS output to explicitly contain
+`Disposition: Passed`. Performance and 72a-to-79a equivalence
+are not claimed.
