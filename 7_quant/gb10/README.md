@@ -1,6 +1,6 @@
 # Chapter 9 — quantization on NVIDIA DGX Spark (GB10 / SM121)
 
-This is the **first source-preserving checkpoint** for Chapter 9
+This is the **source-preserving GB10 validation guide** for Chapter 9
 (`7_quant/`). The original source includes ten standalone CUDA
 programs; the upstream README lists nine core concepts but also
 ships an additional `awq.cu` example.
@@ -28,7 +28,8 @@ sources remain unchanged.
 ```bash
 cd ~/src/book.cu-gb10
 git fetch origin
-git switch gb10/ch9-quant-smoke-runner
+git switch main
+# git pull --ff-only  # when tracking up-to-date origin/main
 
 # Initial, smallest educational examples:
 python3 7_quant/gb10/run.py
@@ -57,6 +58,45 @@ CUDA API call, synchronization or quantitative accuracy target.
 A program exiting zero is *not proof* that its quantization outputs
 match an independently computed CPU reference.
 
+## Verified Chapter 9 test matrix (DGX Spark, 2026-12-21)
+
+| Test harness | Scope | Observed GB10 result |
+| --- | --- | --- |
+| `run.py --all --compile-only` | All ten original programs compile | **10/10 PASS** |
+| `run.py --all` | All ten original demos complete a runtime smoke test | **10/10 PASS** |
+| `test_quant.py` | Original INT8 and packed INT4 exact CPU oracles | **32/32 PASS** |
+| `test_granularity.py` | Original tensor/group/block/channel INT8 CPU oracles | **16/16 PASS** |
+| `test_modes.py` | Original asymmetric UINT8 and dynamic/static INT8 oracles | **26/26 PASS** |
+| `test_modes.py` | Original GPU bitwise max(abs) reduction checks | **7/7 PASS** |
+| `test_awq.py` | Original illustrative naive/AWQ FP32 GEMV oracle | **5/5 shapes PASS** |
+| `test_calibration.py` | **Separate corrected** full-input min/max and actual abs p95 CPU oracle | **6/6 shapes PASS** |
+| `test_calibration.py` | Original min/max and heuristic calibration | **Diagnostic only; not correct global calibration** |
+
+The 32 + 16 + 26 + 5 = **79 independently checked
+original-source quantization/GEMV test cases** span nine examples.
+The separate corrected calibration adds **6 passed shapes**;
+**7 GPU reduction checks** are tracked separately.
+These case types are not interchangeable. In particular,
+**85 mixed test-case passes do not certify all ten original programs**.
+
+```bash
+python3 7_quant/gb10/run.py --all
+python3 7_quant/gb10/test_quant.py
+python3 7_quant/gb10/test_granularity.py
+python3 7_quant/gb10/test_modes.py
+python3 7_quant/gb10/test_awq.py
+python3 7_quant/gb10/test_calibration.py
+```
+
+All ten upstream CUDA files remain unchanged. The original
+`calibrator.cu` only reduces its first 256 elements, misorders
+negative floats when using signed-integer atomics on float bits,
+and labels 0.95×first-block max(abs) a percentile. The corrected
+GPU path is a **distinct implementation**. Original affine signed
+INT8 quantize/dequantize semantics, arbitrary quantization scales
+and device-only performance benchmarks remain outside the
+completed validation scope.
+
 ## Testing sequence
 
 1. Compile and execute `fp32_int8` and `fp32_int4` first;
@@ -66,9 +106,9 @@ match an independently computed CPU reference.
    issues without conflating them with runtime failures.
 3. Run `--all`; retain complete printed outputs to compare
    dynamic/static, symmetric/asymmetric and calibration paths.
-4. Add explicit CPU-reference quantize/dequantize checks for the
-   first two variants, including byte packing and signed nibble
-   extension. Extend validation incrementally to the other
+4. Run the independent CPU-reference quantize/dequantize checks for the
+   tested original kernels, and compare the corrected calibration
+   implementation against CPU without claiming original correctness. Extend validation incrementally to the other
    schemes rather than relying solely on self-reported MSE.
 5. Benchmark only after numerical validation, and distinguish
    setup/transfer/host-time from actual device-kernel execution.
