@@ -121,7 +121,7 @@ oracle test below now covers those two kernels only, not production
 AWQ or the other eight example schemes.
 No device-only performance benchmark was performed.
 
-## Tensor/group/block/channel scale granularity: CPU oracle (unverified)
+## Tensor/group/block/channel scale granularity: CPU oracle (GB10 verified)
 
 A second correctness harness tests four further **original, unchanged**
 kernel pairs for INT8 quantization and dequantization. Each variant is
@@ -155,12 +155,17 @@ rounding boundaries, partial CUDA CTAs, incomplete final groups and
 incomplete right/bottom spatial blocks. These dimensions intentionally
 do not assume power-of-two tensor shapes.
 
-**Expected if hardware tests pass:** 16/16 independently checked
-shape cases (four strategies × four shapes). The earlier INT8 and
-packed INT4 reference cases are separate and remain 32/32 verified.
+**GB10 hardware result (2026-12-21): 16/16 independent CPU-oracle
+shape cases PASS** (4/4 tensor-wise, 4/4 group-wise, 4/4 block-wise,
+4/4 channel-wise). All original CUDA paths compiled, and their
+quantized INT8 values and FP32 dequantized outputs agreed with the
+independent CPU reference for every element of each tested shape.
+Together with earlier INT8 and packed INT4 results, **48/48
+independent numerical cases passed** across six original strategies.
 
-**Status: source-only; not yet compiled/executed on GB10.**
-These tests validate scale *application and indexing*, not host
+**Status: compiled and independently validated on NVIDIA GB10 (SM121)
+for the four tested shapes per strategy.** These tests validate scale
+*application and indexing*, not host
 calibration-scale estimation, learned-weight behavior, or benchmark
 performance. The `dynamic_static`, `int8_uint8`, `calibrator`
 and `awq` lessons still lack independent CPU oracles.
