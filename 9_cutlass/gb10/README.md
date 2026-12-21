@@ -66,7 +66,7 @@ device-only performance study.
 | Book `9_cutlass/unofficial/` Hopper SM90a examples | Original preserved; unverified on SM121 |
 | Book `9_cutlass/official/` examples | Architecture-specific originals preserved |
 | Book `9_cutlass/fp4/` CUTLASS example 72a SM100a | B200-only configuration; **not** a GB10 FP4 proof |
-| Separate NVIDIA example 79a compiled for SM121 | **Source-only; hardware build pending** |
+| Separate NVIDIA example 79a compiled for SM121 | **GB10 verified at one shape; broader validation pending** |
 | Example 79a GPU numerical verification | **Pending GB10 run** |
 | GB10 performance comparison with cuBLAS and original kernels | **Not measured** |
 
@@ -94,7 +94,7 @@ python3 9_cutlass/gb10/run.py --compile-only
 python3 9_cutlass/gb10/run.py --skip-build
 ```
 
-**Status: fix source-only; build still needs a real GB10 retry.**
+**Historical build issue now resolved on actual GB10.**
 
 
 ### CUTLASS tools include-path fix (2026-12-21)
@@ -185,8 +185,10 @@ The first command should show code generation for `sm_121a`;
 alone certifies correct feature code generation. Provide the
 probe and flag output before proposing an upstream source-level fix.
 
-**Status: original 79a runtime currently FAILS; numerical
-correctness unverified.** Probe source is not yet hardware tested.
+**Historical failure:** the early build aborted because it compiled
+plain `sm_121` rather than `sm_121a`. The independent probe passed
+on the real GB10; the corrected build later passed one 1024³ GEMM.
+See the validation result below.
 
 
 ### Confirmed SM121a build-cache cause (GB10 results)
@@ -230,5 +232,44 @@ python3 9_cutlass/gb10/run.py --compile-only
 python3 9_cutlass/gb10/run.py --skip-build
 ```
 
-**Status: fix source-only; 79a runtime correctness still pending
-GB10 confirmation.** The original CUTLASS kernel is untouched.
+**Status: verified on actual GB10 (2026-12-21) at M=N=K=1024.**
+After the cache fix, upstream 79a returned `Disposition: Passed`.
+The original CUTLASS kernel is untouched.
+
+
+## Hardware validation — 21 December 2026
+
+The complete original upstream NVIDIA CUTLASS 4.6.0 example
+`79a_blackwell_geforce_nvfp4_bf16_gemm` compiled and executed
+successfully on the NVIDIA DGX Spark GB10 (SM121, CUDA 13.0.88).
+The corrected CMake configuration must set all three variables:
+
+```text
+CUTLASS_NVCC_ARCHS=121a
+CUTLASS_NVCC_ARCHS_ENABLED=121a
+CMAKE_CUDA_ARCHITECTURES=121a
+```
+
+**Actual device correctness output:**
+
+```text
++ .../79a_blackwell_geforce_nvfp4_bf16_gemm --m=1024 --n=1024 --k=1024 --iterations=0
+  Disposition: Passed
+GB10 CUTLASS 79a NVFP4/BF16: correctness PASS M=1024 N=1024 K=1024
+```
+
+This is one real GPU/host reference verification for a
+**1024×1024×1024 NVFP4-input/BF16-output GEMM** with zero timed
+iterations. The earlier `SIGABRT` was resolved by fixing the
+cached effective architecture target; the original upstream
+CUDA example was **not modified**. Broader numerical coverage,
+edge dimensions, performance and profiling have **not** yet been
+established. Earlier build/runtime failures in this document
+are historical diagnostics, not the current status.
+
+Next numerical sizes (not yet reported as passed):
+
+```bash
+python3 9_cutlass/gb10/run.py --skip-build --m 1024 --n 512 --k 1024
+python3 9_cutlass/gb10/run.py --skip-build --m 2048 --n 1024 --k 1024
+```
