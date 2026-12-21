@@ -867,3 +867,18 @@ validation of all possible matrix layouts/shapes.
 See the [Chapter 11 GB10 size sweep](9_cutlass/gb10/README.md) for the four verified shapes and the unexplained 8192³ performance regression.
 
 **Measured on GB10, 2026-12-21:** 4/4 upstream CUTLASS 79a NVFP4/BF16 GPU/reference checks passed (1024³, 2048³, 4096³, 8192³); peak **328.320 TFLOPS** at 4096³ (0.418613 ms). At 8192³, average time **11.6361 ms** and throughput **94.4911 TFLOPS**. These are single-sweep 20-iteration averages, not repeated-run statistics or model-level inference measurements. The earlier independent 4096³ result was **324.944 TFLOPS**.
+
+### Chapter 1 — GB10 unified-memory vector-add validation (2026-12-21)
+
+The user confirmed successful compilation and execution on a real
+DGX Spark GB10 of **both** new `0_vecadd/gb10/` examples:
+
+- `vecadd_managed.cu`: `cudaMallocManaged`, no explicit `cudaMemcpy`.
+- `vecadd_system.cu`: ordinary `malloc` accessed from the kernel
+  after checking `cudaDevAttrPageableMemoryAccess`; no explicit copy.
+
+Each example checks the full 1,048,576-element output and requires
+successful kernel launch and synchronization. **2/2 reported hardware
+correctness passes.** Full terminal logs and independent timings were
+not supplied, so this is not a GPU bandwidth or performance result.
+All original `0_vecadd` book programs remain unchanged.
