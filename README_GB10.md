@@ -230,3 +230,8 @@ No repeated-run statistics or framework-level timings yet.
 See the [Chapter 11 GB10 size sweep](9_cutlass/gb10/README.md) for the four verified shapes and the unexplained 8192³ performance regression.
 
 **Measured on GB10, 2026-12-21:** 4/4 upstream CUTLASS 79a NVFP4/BF16 GPU/reference checks passed (1024³, 2048³, 4096³, 8192³); peak **328.320 TFLOPS** at 4096³ (0.418613 ms). At 8192³, average time **11.6361 ms** and throughput **94.4911 TFLOPS**. These are single-sweep 20-iteration averages, not repeated-run statistics or model-level inference measurements. The earlier independent 4096³ result was **324.944 TFLOPS**.
+
+
+## Additional GB10 lab — quantized GEMV
+
+[10_gb10_gemv](10_gb10_gemv/README.md) is an original standalone extension, not a replacement for the book's examples. It includes a CPU reference, eleven CUDA stages, INT4 and NVFP4 packed formats, a same-kernel SM-count/grid-size sweep, and experimental native SM121a block-scaled MMA with split-K. CPU format tests passed; CUDA build and GPU correctness/performance validation are pending.

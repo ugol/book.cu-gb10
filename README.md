@@ -55,6 +55,10 @@ Start with [the GB10 overview](README_GB10.md), the
 [compatibility ledger](COMPATIBILITY.md), or
 [Chapter 9's GB10 test guide](7_quant/gb10/README.md).
 
+## Additional GB10 optimization lab
+
+[Quantized GEMV](10_gb10_gemv/README.md) is a standalone extension to the book: FP32 through NVFP4, SM-count-aware scheduling, native SM121a MMA, and split-K. CPU format tests passed; CUDA compilation and device validation are pending on Spark.
+
 ## License
 
 Educational materials for CUDA programming.
