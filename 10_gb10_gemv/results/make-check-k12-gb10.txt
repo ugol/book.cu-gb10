@@ -1,0 +1,152 @@
+g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -o test_quant test_quant.cpp
+./test_quant
+PASS: K12 bit-exact MMA tile packing, padding and alignment (40 cases)
+PASS: E2M1/E4M3 codes and rounding, INT4/NVFP4 packing, 1000 random groups, MMA fragment coverage
+nvcc -O3 -std=c++17 -lineinfo -arch=sm_121 -o gemv bench.cu
+./gemv 17 64 2 all
+GPU: NVIDIA GB10, SM 12.1, 48 SMs, L2 24576 KiB, M=17 K=64, 2 iterations, 3 samples
+kernel              CTA  TPB split regs res.  median_us    W_GB/s     GF/s  speedup    max_abs err/absdot quant_NRMSE check
+K1 fp32 thread        1  128     1   38   12     10.256      0.42     0.21     1.00   1.53e-07   3.31e-08          0 PASS
+K2 fp32 warp          5  128     1   38   12      7.312      0.60     0.30     1.40   2.28e-07    3.3e-08          0 PASS
+K3 float4             5  128     1   40   12      6.992      0.62     0.31     1.47   1.66e-07   3.36e-08          0 PASS
+K4 fp16 half2         5  128     1   40   12      7.120      0.31     0.31     1.44   3.14e-07   5.29e-08   0.000298 PASS
+K5 fp8 e4m3           5  128     1   37   12      7.200      0.15     0.30     1.42   1.33e-07   2.23e-08     0.0363 PASS
+K6 int4 scalar        5  128     1   38   12      7.024      0.10     0.31     1.46   1.82e-07   3.79e-08     0.0948 PASS
+K7 int4 uint4         5  128     1   37   12      8.304      0.08     0.26     1.24   2.22e-07   4.23e-08     0.0948 PASS
+K8 int4 4xSM          5  128     1   37   12      8.608      0.08     0.25     1.19   2.22e-07   4.23e-08     0.0948 PASS
+K9 nvfp4 scalar       5  128     1   38   12      7.520      0.08     0.29     1.36          0          0      0.101 PASS
+W_GB/s = packed weight+scale bytes (incl. K12 tail padding) / time, not measured DRAM bandwidth; GF/s = useful 2*M*K/time.
+speedup is relative to first passing row. res. = theoretical resident CTAs/SM; quant_NRMSE vs FP32.
+./gemv 129 192 2 all
+GPU: NVIDIA GB10, SM 12.1, 48 SMs, L2 24576 KiB, M=129 K=192, 2 iterations, 3 samples
+kernel              CTA  TPB split regs res.  median_us    W_GB/s     GF/s  speedup    max_abs err/absdot quant_NRMSE check
+K1 fp32 thread        2  128     1   38   12     47.088      2.10     1.05     1.00   2.07e-06   1.07e-07          0 PASS
+K2 fp32 warp         33  128     1   38   12      8.400     11.79     5.90     5.61    5.4e-07   2.26e-08          0 PASS
+K3 float4            33  128     1   40   12      7.120     13.91     6.96     6.61   7.64e-07   3.68e-08          0 PASS
+K4 fp16 half2        33  128     1   40   12      8.144      6.08     6.08     5.78   7.69e-07   3.36e-08   0.000199 PASS
+K5 fp8 e4m3          33  128     1   37   12      8.464      2.93     5.85     5.56   8.98e-07   3.77e-08     0.0296 PASS
+K6 int4 scalar       33  128     1   38   12      7.280      2.13     6.80     6.47   1.05e-06   4.13e-08     0.0881 PASS
+K7 int4 uint4        33  128     1   37   12      9.120      1.70     5.43     5.16   1.05e-06    5.6e-08     0.0881 PASS
+K8 int4 4xSM         33  128     1   37   12      9.200      1.68     5.38     5.12   1.05e-06    5.6e-08     0.0881 PASS
+K9 nvfp4 scalar      33  128     1   38   12      7.344      1.90     6.75     6.41          0          0      0.147 PASS
+W_GB/s = packed weight+scale bytes (incl. K12 tail padding) / time, not measured DRAM bandwidth; GF/s = useful 2*M*K/time.
+speedup is relative to first passing row. res. = theoretical resident CTAs/SM; quant_NRMSE vs FP32.
+# Avoid the additional generic PTX target implied by -arch=sm_121a.
+nvcc -O3 -std=c++17 -lineinfo -gencode=arch=compute_121a,code=sm_121a -DENABLE_MMA -o gemv-native bench.cu
+./gemv-native 17 64 2 all
+GPU: NVIDIA GB10, SM 12.1, 48 SMs, L2 24576 KiB, M=17 K=64, 2 iterations, 3 samples
+kernel              CTA  TPB split regs res.  median_us    W_GB/s     GF/s  speedup    max_abs err/absdot quant_NRMSE check
+K1 fp32 thread        1  128     1   38   12     10.816      0.40     0.20     1.00   1.53e-07   3.31e-08          0 PASS
+K2 fp32 warp          5  128     1   38   12      7.152      0.61     0.30     1.51   2.28e-07    3.3e-08          0 PASS
+K3 float4             5  128     1   40   12      6.528      0.67     0.33     1.66   1.66e-07   3.36e-08          0 PASS
+K4 fp16 half2         5  128     1   40   12      7.120      0.31     0.31     1.52   3.14e-07   5.29e-08   0.000298 PASS
+K5 fp8 e4m3           5  128     1   37   12      7.488      0.15     0.29     1.44   1.33e-07   2.23e-08     0.0363 PASS
+K6 int4 scalar        5  128     1   38   12      7.136      0.10     0.30     1.52   1.82e-07   3.79e-08     0.0948 PASS
+K7 int4 uint4         5  128     1   37   12      8.160      0.08     0.27     1.33   2.22e-07   4.23e-08     0.0948 PASS
+K8 int4 4xSM          5  128     1   37   12      8.208      0.08     0.27     1.32   2.22e-07   4.23e-08     0.0948 PASS
+K9 nvfp4 scalar       5  128     1   38   12      7.104      0.09     0.31     1.52          0          0      0.101 PASS
+K10 native mma        1  128     1   40   12      7.040      0.09     0.31     1.54          0          0      0.101 PASS
+K11 mma split-K       1  128     1   40   12     12.752      0.05     0.17     0.85          0          0      0.101 PASS
+K12 tiled mma         1  128     1   40   12      6.560      0.18     0.33     1.65          0          0      0.101 PASS
+K12 tiled split-K     1  128     1   40   12     13.168      0.09     0.17     0.82          0          0      0.101 PASS
+W_GB/s = packed weight+scale bytes (incl. K12 tail padding) / time, not measured DRAM bandwidth; GF/s = useful 2*M*K/time.
+speedup is relative to first passing row. res. = theoretical resident CTAs/SM; quant_NRMSE vs FP32.
+./gemv-native 129 192 2 all
+GPU: NVIDIA GB10, SM 12.1, 48 SMs, L2 24576 KiB, M=129 K=192, 2 iterations, 3 samples
+kernel              CTA  TPB split regs res.  median_us    W_GB/s     GF/s  speedup    max_abs err/absdot quant_NRMSE check
+K1 fp32 thread        2  128     1   38   12     47.648      2.08     1.04     1.00   2.07e-06   1.07e-07          0 PASS
+K2 fp32 warp         33  128     1   38   12      8.592     11.53     5.77     5.55    5.4e-07   2.26e-08          0 PASS
+K3 float4            33  128     1   40   12      7.168     13.82     6.91     6.65   7.64e-07   3.68e-08          0 PASS
+K4 fp16 half2        33  128     1   40   12      8.592      5.77     5.77     5.55   7.69e-07   3.36e-08   0.000199 PASS
+K5 fp8 e4m3          33  128     1   37   12      8.528      2.90     5.81     5.59   8.98e-07   3.77e-08     0.0296 PASS
+K6 int4 scalar       33  128     1   38   12      7.264      2.13     6.82     6.56   1.05e-06   4.13e-08     0.0881 PASS
+K7 int4 uint4        33  128     1   37   12      8.672      1.79     5.71     5.49   1.05e-06    5.6e-08     0.0881 PASS
+K8 int4 4xSM         33  128     1   37   12      8.624      1.79     5.74     5.53   1.05e-06    5.6e-08     0.0881 PASS
+K9 nvfp4 scalar      33  128     1   38   12      7.664      1.82     6.46     6.22          0          0      0.147 PASS
+K10 native mma        3  128     1   40   12      8.512      1.64     5.82     5.60          0          0      0.147 PASS
+K11 mma split-K       9  128     3   40   12     14.288      0.98     3.47     3.33          0          0      0.147 PASS
+K12 tiled mma         3  128     1   40   12      8.400      1.85     5.90     5.67          0          0      0.147 PASS
+K12 tiled split-K     9  128     3   40   12     14.240      1.09     3.48     3.35          0          0      0.147 PASS
+W_GB/s = packed weight+scale bytes (incl. K12 tail padding) / time, not measured DRAM bandwidth; GF/s = useful 2*M*K/time.
+speedup is relative to first passing row. res. = theoretical resident CTAs/SM; quant_NRMSE vs FP32.
+./gemv-native 513 1024 2 all
+GPU: NVIDIA GB10, SM 12.1, 48 SMs, L2 24576 KiB, M=513 K=1024, 2 iterations, 3 samples
+kernel              CTA  TPB split regs res.  median_us    W_GB/s     GF/s  speedup    max_abs err/absdot quant_NRMSE check
+K1 fp32 thread        5  128     1   38   12    225.712      9.31     4.65     1.00    2.9e-05   2.17e-07          0 PASS
+K2 fp32 warp        129  128     1   38   12     11.600    181.14    90.57    19.46   2.78e-06   1.93e-08          0 PASS
+K3 float4           129  128     1   40   12     12.592    166.87    83.44    17.93   3.02e-06   2.15e-08          0 PASS
+K4 fp16 half2       129  128     1   40   12     10.912     96.28    96.28    20.68   3.06e-06   2.19e-08   0.000214 PASS
+K5 fp8 e4m3         129  128     1   37   12     10.320     50.90   101.80    21.87   3.05e-06   2.32e-08     0.0262 PASS
+K6 int4 scalar      129  128     1   38   12     12.640     25.97    83.12    17.86   3.15e-06   2.22e-08     0.0798 PASS
+K7 int4 uint4       129  128     1   37   12     27.520     11.93    38.18     8.20   3.69e-06    2.7e-08     0.0798 PASS
+K8 int4 4xSM        129  128     1   37   12     27.952     11.75    37.59     8.07   3.69e-06    2.7e-08     0.0798 PASS
+K9 nvfp4 scalar     129  128     1   38   12     15.360     19.24    68.40    14.69          0          0      0.155 PASS
+K10 native mma        9  128     1   40   12     18.464     16.00    56.90    12.22          0          0      0.155 PASS
+K11 mma split-K     144  128    16   40   12     14.432     20.47    72.80    15.64          0          0      0.155 PASS
+K12 tiled mma         9  128     1   40   12     13.344     22.79    78.73    16.91          0          0      0.155 PASS
+K12 tiled split-K   144  128    16   40   12     13.280     22.90    79.11    17.00          0          0      0.155 PASS
+W_GB/s = packed weight+scale bytes (incl. K12 tail padding) / time, not measured DRAM bandwidth; GF/s = useful 2*M*K/time.
+speedup is relative to first passing row. res. = theoretical resident CTAs/SM; quant_NRMSE vs FP32.
+./gemv-native 1025 512 2 sweep
+GPU: NVIDIA GB10, SM 12.1, 48 SMs, L2 24576 KiB, M=1025 K=512, 2 iterations, 3 samples
+kernel              CTA  TPB split regs res.  median_us    W_GB/s     GF/s  speedup    max_abs err/absdot quant_NRMSE check
+K7 int4 uint4       257  128     1   37   12     28.176     11.64    37.25     1.00   2.25e-06   3.32e-08     0.0816 PASS
+K8 1xSM              48   64     1   37   24     37.664      8.71    27.87     0.75   2.25e-06   3.32e-08     0.0816 PASS
+K8 2xSM              96   64     1   37   24     31.088     10.55    33.76     0.91   2.25e-06   3.32e-08     0.0816 PASS
+K8 4xSM             192   64     1   37   24     26.992     12.15    38.89     1.04   2.25e-06   3.32e-08     0.0816 PASS
+K8 8xSM             384   64     1   37   24     27.088     12.11    38.75     1.04   2.25e-06   3.32e-08     0.0816 PASS
+K8 1xSM              48  128     1   37   12     32.048     10.23    32.75     0.88   2.25e-06   3.32e-08     0.0816 PASS
+K8 2xSM              96  128     1   37   12     28.528     11.50    36.79     0.99   2.25e-06   3.32e-08     0.0816 PASS
+K8 4xSM             192  128     1   37   12     27.808     11.80    37.74     1.01   2.25e-06   3.32e-08     0.0816 PASS
+K8 8xSM             257  128     1   37   12     27.680     11.85    37.92     1.02   2.25e-06   3.32e-08     0.0816 PASS
+K8 1xSM              48  256     1   37    6     29.472     11.13    35.61     0.96   2.25e-06   3.32e-08     0.0816 PASS
+K8 2xSM              96  256     1   37    6     28.368     11.56    37.00     0.99   2.25e-06   3.32e-08     0.0816 PASS
+K8 4xSM             129  256     1   37    6     29.184     11.24    35.96     0.97   2.25e-06   3.32e-08     0.0816 PASS
+K8 8xSM             129  256     1   37    6     28.272     11.60    37.13     1.00   2.25e-06   3.32e-08     0.0816 PASS
+K8 1xSM              48  512     1   37    3     36.192      9.06    29.00     0.78   2.25e-06   3.32e-08     0.0816 PASS
+K8 2xSM              65  512     1   37    3     35.776      9.17    29.34     0.79   2.25e-06   3.32e-08     0.0816 PASS
+K8 4xSM              65  512     1   37    3     35.856      9.15    29.27     0.79   2.25e-06   3.32e-08     0.0816 PASS
+K8 8xSM              65  512     1   37    3     36.160      9.07    29.03     0.78   2.25e-06   3.32e-08     0.0816 PASS
+K9 nvfp4 scalar     257  128     1   38   12     15.296     19.30    68.62     1.84          0          0      0.145 PASS
+K10 native mma       17  128     1   40   12     12.384     23.84    84.75     2.28          0          0      0.145 PASS
+K12 tiled mma        17  128     1   40   12     10.288     29.11   102.02     2.74          0          0      0.145 PASS
+Layout parity (split=1): PASS (0/1025 bitwise mismatches)
+K11 mma split-K      34  128     2   40   12     15.296     19.30    68.62     1.84          0          0      0.145 PASS
+K12 tiled split-K    34  128     2   40   12     14.320     20.92    73.30     1.97          0          0      0.145 PASS
+Layout parity (split=2): PASS (0/1025 bitwise mismatches)
+K11 mma split-K      68  128     4   40   12     15.328     19.26    68.48     1.84          0          0      0.145 PASS
+K12 tiled split-K    68  128     4   40   12     15.312     19.56    68.55     1.84          0          0      0.145 PASS
+Layout parity (split=4): PASS (0/1025 bitwise mismatches)
+K11 mma split-K     136  128     8   40   12     14.672     20.12    71.54     1.92          0          0      0.145 PASS
+K12 tiled split-K   136  128     8   40   12     13.488     22.21    77.82     2.09          0          0      0.145 PASS
+Layout parity (split=8): PASS (0/1025 bitwise mismatches)
+W_GB/s = packed weight+scale bytes (incl. K12 tail padding) / time, not measured DRAM bandwidth; GF/s = useful 2*M*K/time.
+speedup is relative to first passing row. res. = theoretical resident CTAs/SM; quant_NRMSE vs FP32.
+./gemv-native 33 192 2 layout
+GPU: NVIDIA GB10, SM 12.1, 48 SMs, L2 24576 KiB, M=33 K=192, 2 iterations, 3 samples
+kernel              CTA  TPB split regs res.  median_us    W_GB/s     GF/s  speedup    max_abs err/absdot quant_NRMSE check
+K10 native mma        1  128     1   40   12      8.576      0.42     1.48     1.00          0          0      0.166 PASS
+K12 tiled mma         1  128     1   40   12      8.160      0.64     1.55     1.05          0          0      0.166 PASS
+Layout parity (split=1): PASS (0/33 bitwise mismatches)
+K11 mma split-K       2  128     2   40   12     13.760      0.26     0.92     0.62          0          0      0.166 PASS
+K12 tiled split-K     2  128     2   40   12     13.776      0.38     0.92     0.62          0          0      0.166 PASS
+Layout parity (split=2): PASS (0/33 bitwise mismatches)
+W_GB/s = packed weight+scale bytes (incl. K12 tail padding) / time, not measured DRAM bandwidth; GF/s = useful 2*M*K/time.
+speedup is relative to first passing row. res. = theoretical resident CTAs/SM; quant_NRMSE vs FP32.
+./gemv-native 4097 512 2 layout
+GPU: NVIDIA GB10, SM 12.1, 48 SMs, L2 24576 KiB, M=4097 K=512, 2 iterations, 3 samples
+kernel              CTA  TPB split regs res.  median_us    W_GB/s     GF/s  speedup    max_abs err/absdot quant_NRMSE check
+K10 native mma       65  128     1   40   12     13.184     89.50   318.21     1.00          0          0      0.142 PASS
+K12 tiled mma        65  128     1   40   12     11.184    105.89   375.12     1.18          0          0      0.142 PASS
+Layout parity (split=1): PASS (0/4097 bitwise mismatches)
+K11 mma split-K     130  128     2   40   12     17.312     68.16   242.34     0.76          0          0      0.142 PASS
+K12 tiled split-K   130  128     2   40   12     15.408     76.86   272.28     0.86          0          0      0.142 PASS
+Layout parity (split=2): PASS (0/4097 bitwise mismatches)
+K11 mma split-K     260  128     4   40   12     17.376     67.91   241.44     0.76          0          0      0.142 PASS
+K12 tiled split-K   260  128     4   40   12     15.520     76.31   270.32     0.85          0          0      0.142 PASS
+Layout parity (split=4): PASS (0/4097 bitwise mismatches)
+K11 mma split-K     520  128     8   40   12     17.392     67.84   241.22     0.76          0          0      0.142 PASS
+K12 tiled split-K   520  128     8   40   12     15.488     76.46   270.88     0.85          0          0      0.142 PASS
+Layout parity (split=8): PASS (0/4097 bitwise mismatches)
+W_GB/s = packed weight+scale bytes (incl. K12 tail padding) / time, not measured DRAM bandwidth; GF/s = useful 2*M*K/time.
+speedup is relative to first passing row. res. = theoretical resident CTAs/SM; quant_NRMSE vs FP32.

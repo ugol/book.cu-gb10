@@ -16,8 +16,13 @@ Best measured native K11: four splits, 221.861 us, 170.15 effective weight
 GB/s and 604.96 useful GFLOP/s. SASS inspection and Compute Sanitizer
 checks remain pending. See [small-shape log](results/make-check-gb10.txt)
 and [large-shape measurements](results/gemv-8192x8192.md).
-The new K12 tiled weight layout passes 40 CPU packing tests; it has not
-yet been built or executed on the GPU. The 107 prior checks precede K12.
+K12 passes 40 CPU packing tests and both CUDA binaries compile on Spark.
+The post-K12 `make check` run passed **95/95 GPU reference checks**
+(including 16 K12 executions), and **10/10 matched layout bitwise comparisons**
+across 20,554 output elements with zero mismatches. The 107 prior checks
+precede K12 (202 passing GPU-reference executions cumulative, including
+retests). See [K12 validation log](results/make-check-k12-gb10.txt).
+K12 large-matrix throughput, SASS inspection and Compute Sanitizer remain pending.
 
 ## Setup and run
 
@@ -247,7 +252,12 @@ Any mismatch returns nonzero. `sweep` also includes the matched pairs.
 CPU tests verify all original packed words and scale words are consumed
 exactly once in reconstructed fragments, all padded words/scales are
 zero and all 16-byte lane records are aligned, over 40 shapes.
-GPU correctness, performance and instruction selection remain pending.
+The post-K12 hardware run passed all 16 K12 GPU-reference executions
+and 10 matched-layout checks; 0/20,554 bitwise mismatches. On the
+4097 × 512 case, unsplit K12 measured 11.184 us versus K10 13.184 us
+(1.179×), with the same 40 registers and 12 theoretical resident CTAs/SM.
+Small-shape measurements use two iterations and are launch/cache sensitive;
+K12 large-matrix performance and instruction selection remain pending.
 
 ## Validation and timing
 
