@@ -29,7 +29,13 @@ matched comparison (1.30–1.65×); best tiled 232.578 us, 162.31 effective
 weight GB/s. The prior 221.861 us K11 absolute record remains faster
 across runs, and the original baselines slowed markedly in the layout
 run. See [K12 large-shape results](results/k12-layout-8192x8192.md).
-Repeatability, SASS inspection and Compute Sanitizer remain pending.
+Three repeated layout/standalone pairs add 33/33 reference and 15/15
+bitwise checks (245 GPU-reference executions and 30 parity comparisons
+cumulative, including retests). K10 is systematically slower in the
+co-resident layout benchmark than standalone; see [repeat measurements and
+allocation controls](results/k12-repeat-8192x8192.md). Diagnostic modes
+are implemented, but CUDA execution of the new runner, SASS inspection
+and Compute Sanitizer remain pending.
 
 ## Setup and run
 
@@ -51,7 +57,8 @@ make check                # small GPU correctness matrix, including tail rows
 
 Arguments: M (rows), K (columns, **multiple of 64** for aligned packed
 formats), iterations per sample, and kernel selector (`all`, `k1`…`k12`,
-`sweep` or `layout`). Defaults: 8192, 8192, 30, all. M need not be a multiple of
+`sweep`, `layout`, `layout-control`, `layout-isolated`, or
+`layout-isolated-reverse`). Defaults: 8192, 8192, 30, all. M need not be a multiple of
 32 or 16. The generic binary has K1–K9 only. Native paths are explicitly
 selected by building the separate architecture-specific binary; no silent
 fallback to a different kernel. Override `ARCH` for compatible GPUs (FP8
@@ -269,6 +276,42 @@ passes 10 GPU-reference checks and five bitwise comparisons; K12 wins
 all matched pairs, but a slower original baseline than in the earlier
 sweep warrants a controlled repeat before drawing cross-run conclusions.
 Instruction selection and profiling remain pending.
+
+**Experiment 6 — isolate benchmark context**
+
+K10 standalone and the co-resident layout benchmark repeatedly produce
+different K10 timings. To avoid conflating this context effect with the
+layout performance itself, run:
+
+```bash
+./gemv-native 8192 8192 30 layout-control
+./gemv-native 8192 8192 30 layout-isolated
+./gemv-native 8192 8192 30 layout-isolated-reverse
+```
+
+`layout-control` keeps K10's weight, scale, activation and output device
+addresses fixed and measures K10 before CPU prepacking, after host
+prepacking, after allocating (but not uploading) a second device weight
+buffer, after uploading/releasing the host temporary, after running K12,
+and after freeing the tiled allocation. The stage before allocation
+is the control. This can localize the performance change, although
+CPU activity, GPU clocks and time/order effects can still confound it.
+Neither data format nor any CUDA kernel body changes.
+
+The two isolated modes prepare both host weight representations up
+front. They allocate/upload and time one GPU weight representation
+at a time, free it, then allocate/upload/time the other. The reverse
+mode changes the order. Activations and output remain allocated in
+both phases. Both host representations remain alive (and can consume
+physical LPDDR5X on this unified-memory system); device buffers are
+exclusive. All tested splits and bytewise parity checks are retained.
+
+Normal `layout` remains the original co-resident test for comparison.
+Allocation, copying and packing stay outside the CUDA-event timing;
+speedup is relative to the first passing row, so compare raw latencies
+when testing the reverse order. New diagnostics have not been executed
+on GPU yet. For details of the observed context effect, see
+[repeat measurement ledger](results/k12-repeat-8192x8192.md).
 
 ## Validation and timing
 

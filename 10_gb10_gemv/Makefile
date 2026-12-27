@@ -9,7 +9,7 @@ M ?= 8192
 K ?= 8192
 ITERS ?= 30
 
-.PHONY: all native run sweep check check-generic layout cpu-test clean
+.PHONY: all native run sweep check check-generic layout layout-control layout-isolated cpu-test clean
 all: gemv
 gemv: bench.cu kernels.cuh native.cuh quant.h mma_layout.h Makefile
 	$(NVCC) $(NVCC_FLAGS) -arch=$(ARCH) -o $@ bench.cu
@@ -23,6 +23,11 @@ sweep: gemv-native
 	./gemv-native $(M) $(K) $(ITERS) sweep
 layout: gemv-native
 	./gemv-native $(M) $(K) $(ITERS) layout
+layout-control: gemv-native
+	./gemv-native $(M) $(K) $(ITERS) layout-control
+layout-isolated: gemv-native
+	./gemv-native $(M) $(K) $(ITERS) layout-isolated
+	./gemv-native $(M) $(K) $(ITERS) layout-isolated-reverse
 cpu-test: test_quant
 	./test_quant
 test_quant: test_quant.cpp quant.h mma_layout.h
@@ -37,5 +42,8 @@ check: check-generic gemv-native
 	./gemv-native 1025 512 2 sweep
 	./gemv-native 33 192 2 layout
 	./gemv-native 4097 512 2 layout
+	./gemv-native 33 192 2 layout-control
+	./gemv-native 33 192 2 layout-isolated
+	./gemv-native 33 192 2 layout-isolated-reverse
 clean:
 	rm -f gemv gemv-native test_quant

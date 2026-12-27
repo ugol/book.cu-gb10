@@ -119,23 +119,26 @@ int divup(int n,int d) { return (n+d-1)/d; }
 
 int main(int argc,char **argv) {
     if(argc>5 || (argc>1 && !strcmp(argv[1],"--help"))) {
-        printf("usage: %s [M=8192] [K=8192, multiple of 64] [iterations=30] [all|k1..k12|sweep|layout]\n",argv[0]);
+        printf("usage: %s [M=8192] [K=8192, multiple of 64] [iterations=30] [all|k1..k12|sweep|layout|layout-control|layout-isolated|layout-isolated-reverse]\n",argv[0]);
         return argc>5?EXIT_FAILURE:EXIT_SUCCESS;
     }
     int m=argc>1?positive(argv[1],1<<22):8192;
     int k=argc>2?positive(argv[2],1<<22):8192;
     int iters=argc>3?positive(argv[3],100000):30;
     std::string mode=argc>4?argv[4]:"all";
+    bool isolated=mode=="layout-isolated"||mode=="layout-isolated-reverse";
+    bool control=mode=="layout-control";
+    bool layout_mode=mode=="layout"||isolated||control;
     if(k%64) { fprintf(stderr,"K must be divisible by 64\n"); return EXIT_FAILURE; }
     size_t n=size_t(m)*k;
     if(n>(size_t(1)<<30)) { fprintf(stderr,"limit: 2^30 weights\n"); return EXIT_FAILURE; }
-    if(mode!="all" && mode!="sweep" && mode!="layout" &&
+    if(mode!="all" && mode!="sweep" && !layout_mode &&
        mode!="k1" && mode!="k2" && mode!="k3" && mode!="k4" && mode!="k5" &&
        mode!="k6" && mode!="k7" && mode!="k8" && mode!="k9" && mode!="k10" && mode!="k11" && mode!="k12") {
         fprintf(stderr,"unknown kernel: %s\n",mode.c_str()); return EXIT_FAILURE;
     }
 #ifndef ENABLE_MMA
-    if(mode=="k10" || mode=="k11" || mode=="k12" || mode=="layout") {
+    if(mode=="k10" || mode=="k11" || mode=="k12" || layout_mode) {
         fprintf(stderr,"Native FP4 requires make native and ./gemv-native\n"); return EXIT_FAILURE;
     }
 #endif
@@ -217,7 +220,7 @@ int main(int argc,char **argv) {
                 }
             }
         }
-        if(want("k9")||want("k10")||want("k11")||want("k12")||mode=="sweep"||mode=="layout") {
+        if(want("k9")||want("k10")||want("k11")||want("k12")||mode=="sweep"||layout_mode) {
             std::vector<uint32_t> q(n/8),s(n/64),qx(k/8),sx(k/64);
             for(int r=0;r<m;++r) quant_nvfp4(a.data()+size_t(r)*k,q.data()+size_t(r)*(k/8),
                                                s.data()+size_t(r)*(k/64),k);
@@ -225,29 +228,39 @@ int main(int argc,char **argv) {
             Reference ref=reference(m,k,[&](int r,int j) {
                 return nv_value(q.data()+size_t(r)*(k/8),s.data()+size_t(r)*(k/64),j);
             },[&](int j){return nv_value(qx.data(),sx.data(),j);});
-            Device<uint32_t> dq(q),ds(s),dqx(qx),dsx(sx);
+            std::unique_ptr<Device<uint32_t>> dq,ds;
+            auto upload_original=[&]{
+                dq=std::make_unique<Device<uint32_t>>(q);
+                ds=std::make_unique<Device<uint32_t>>(s);
+            };
+
+            // Preserve row-major-first allocation order in all pre-existing modes.
+            if(!isolated) upload_original();
+            Device<uint32_t> dqx(qx),dsx(sx);
             size_t bytes=q.size()*4+s.size()*4;
             if(want("k9")||mode=="sweep") b.run("K9 nvfp4 scalar",blocks,t,1,bytes,ref,k9_nvfp4,[&]{
-                k9_nvfp4<<<blocks,t>>>(dq.p,ds.p,dqx.p,dsx.p,b.y.p,m,k);});
+                k9_nvfp4<<<blocks,t>>>(dq->p,ds->p,dqx.p,dsx.p,b.y.p,m,k);});
 #ifdef ENABLE_MMA
             int nb=divup(m,16*warps);
             bool use_tiled=want("k12")||mode=="sweep"||mode=="layout";
             std::unique_ptr<Device<MmaATile>> tiled;
             size_t tiled_bytes=0;
-            if(use_tiled) {
-                // Offline layout conversion; no float conversion and no
-                // quantization changes. Excluded from all event timings.
-                auto packed=pack_mma_a(q.data(),s.data(),m,k);
+            auto upload_tiled=[&](const std::vector<MmaATile>& packed) {
                 tiled_bytes=packed.size()*sizeof(MmaATile);
                 tiled=std::make_unique<Device<MmaATile>>(packed);
+            };
+            if(use_tiled) {
+                // Preserve the original co-resident layout benchmark.
+                auto packed=pack_mma_a(q.data(),s.data(),m,k);
+                upload_tiled(packed);
             }
-            auto direct=[&](bool interleaved) {
+            auto direct=[&](bool interleaved,const char *label=nullptr) {
                 if(interleaved) {
-                    return b.run("K12 tiled mma",nb,t,1,tiled_bytes,ref,k12_mma_tiled,[&]{
+                    return b.run(label?label:"K12 tiled mma",nb,t,1,tiled_bytes,ref,k12_mma_tiled,[&]{
                         k12_mma_tiled<<<nb,t>>>(tiled->p,dqx.p,dsx.p,b.y.p,m,k);});
                 } else {
-                    return b.run("K10 native mma",nb,t,1,bytes,ref,k10_mma,[&]{
-                        k10_mma<<<nb,t>>>(dq.p,ds.p,dqx.p,dsx.p,b.y.p,m,k);});
+                    return b.run(label?label:"K10 native mma",nb,t,1,bytes,ref,k10_mma,[&]{
+                        k10_mma<<<nb,t>>>(dq->p,ds->p,dqx.p,dsx.p,b.y.p,m,k);});
                 }
             };
             auto split=[&](int splits,bool interleaved) {
@@ -259,7 +272,7 @@ int main(int argc,char **argv) {
                     });
                 } else {
                     return b.run("K11 mma split-K",nb*splits,t,splits,bytes,ref,k10_mma,[&]{
-                        k10_mma<<<dim3(nb,splits),t>>>(dq.p,ds.p,dqx.p,dsx.p,partial.p,m,k);
+                        k10_mma<<<dim3(nb,splits),t>>>(dq->p,ds->p,dqx.p,dsx.p,partial.p,m,k);
                         k11_finish<<<divup(m,t),t>>>(partial.p,b.y.p,m,splits);
                     });
                 }
@@ -278,7 +291,51 @@ int main(int argc,char **argv) {
                 printf("Layout parity (split=%d): %s (%d/%d bitwise mismatches)\n",
                        splits,mismatches?"FAIL":"PASS",mismatches,m);
             };
-            if(mode=="sweep"||mode=="layout") {
+            if(control) {
+                // Same K10 device addresses throughout. Separate the effects
+                // of host prepacking, separately allocating and uploading a second weight
+                // representation, executing K12, and freeing the tiled buffer.
+                printf("Layout control: original weights remain at the same device addresses.\n");
+                auto original=direct(false,"K10 before pack");
+                {
+                    auto packed=pack_mma_a(q.data(),s.data(),m,k);
+                    parity(original,direct(false,"K10 host packed"),1);
+                    tiled_bytes=packed.size()*sizeof(MmaATile);
+                    tiled=std::make_unique<Device<MmaATile>>(packed.size());
+                    parity(original,direct(false,"K10 tile allocated"),1);
+                    CUDA(cudaMemcpy(tiled->p,packed.data(),tiled_bytes,cudaMemcpyHostToDevice));
+                } // release the temporary host buffer as in layout mode
+                parity(original,direct(false,"K10 co-resident"),1);
+                parity(original,direct(true,"K12 co-resident"),1);
+                parity(original,direct(false,"K10 after K12"),1);
+                tiled.reset();
+                parity(original,direct(false,"K10 tile freed"),1);
+            } else if(isolated) {
+                // Prepack on CPU before either device-weight upload. Keep
+                // identical host operands alive throughout, and keep x/y on
+                // the GPU, but only one device weight representation at a time.
+                auto packed=pack_mma_a(q.data(),s.data(),m,k);
+                std::vector<int> splits{1};
+                for(int count:{2,4,8,16}) if(count<=k/64) splits.push_back(count);
+                std::vector<std::vector<float>> original,packed_out;
+                auto phase=[&](bool interleaved) {
+                    if(interleaved) upload_tiled(packed);
+                    else upload_original();
+                    auto &results=interleaved?packed_out:original;
+                    printf("Isolated phase: %s weights only.\n",interleaved?"tiled":"row-major");
+                    for(int count:splits)
+                        results.push_back(count==1?direct(interleaved):split(count,interleaved));
+                    // Bench::run synchronizes the stop event and correctness
+                    // copy before returning; free only after all launches finish.
+                    if(interleaved) tiled.reset();
+                    else {ds.reset(); dq.reset();}
+                };
+                bool reverse=mode=="layout-isolated-reverse";
+                phase(reverse);
+                phase(!reverse);
+                for(size_t i=0;i<splits.size();++i)
+                    parity(original[i],packed_out[i],splits[i]);
+            } else if(mode=="sweep"||mode=="layout") {
                 auto original=direct(false);
                 auto packed_out=direct(true);
                 parity(original,packed_out,1);
