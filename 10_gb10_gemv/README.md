@@ -22,7 +22,14 @@ The post-K12 `make check` run passed **95/95 GPU reference checks**
 across 20,554 output elements with zero mismatches. The 107 prior checks
 precede K12 (202 passing GPU-reference executions cumulative, including
 retests). See [K12 validation log](results/make-check-k12-gb10.txt).
-K12 large-matrix throughput, SASS inspection and Compute Sanitizer remain pending.
+The 8192 × 8192 K12 layout comparison adds 10/10 GPU-reference and
+5/5 matched bitwise checks: 212 GPU-reference executions (including
+retests) and 15 parity checks cumulative. K12 won every same-run
+matched comparison (1.30–1.65×); best tiled 232.578 us, 162.31 effective
+weight GB/s. The prior 221.861 us K11 absolute record remains faster
+across runs, and the original baselines slowed markedly in the layout
+run. See [K12 large-shape results](results/k12-layout-8192x8192.md).
+Repeatability, SASS inspection and Compute Sanitizer remain pending.
 
 ## Setup and run
 
@@ -257,7 +264,11 @@ and 10 matched-layout checks; 0/20,554 bitwise mismatches. On the
 4097 × 512 case, unsplit K12 measured 11.184 us versus K10 13.184 us
 (1.179×), with the same 40 registers and 12 theoretical resident CTAs/SM.
 Small-shape measurements use two iterations and are launch/cache sensitive;
-K12 large-matrix performance and instruction selection remain pending.
+The subsequent [large-shape layout comparison](results/k12-layout-8192x8192.md)
+passes 10 GPU-reference checks and five bitwise comparisons; K12 wins
+all matched pairs, but a slower original baseline than in the earlier
+sweep warrants a controlled repeat before drawing cross-run conclusions.
+Instruction selection and profiling remain pending.
 
 ## Validation and timing
 
