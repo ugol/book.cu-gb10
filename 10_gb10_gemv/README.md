@@ -33,8 +33,16 @@ Three repeated layout/standalone pairs add 33/33 reference and 15/15
 bitwise checks (245 GPU-reference executions and 30 parity comparisons
 cumulative, including retests). K10 is systematically slower in the
 co-resident layout benchmark than standalone; see [repeat measurements and
-allocation controls](results/k12-repeat-8192x8192.md). Diagnostic modes
-are implemented, but CUDA execution of the new runner, SASS inspection
+allocation controls](results/k12-repeat-8192x8192.md). The subsequent
+[control and isolated-layout runs](results/k12-isolated-8192x8192.md)
+add 27/27 GPU-reference checks (11 K12) and 16/16 bitwise comparisons
+(272 GPU-reference executions, 46 parity checks cumulative, including
+retests). K10 slows after CPU prepacking, before any second device
+weight allocation; the mechanism remains unverified. In isolated
+forward/reverse runs, unsplit K12 is 1.16–1.17× faster than unsplit
+K10 and matches tuned split-K K11 without a reduction launch. Best
+K12: 223.862 us, 168.62 effective weight GB/s. The earlier 221.861 us
+K11 result remains the absolute record. SASS inspection, profiling
 and Compute Sanitizer remain pending.
 
 ## Setup and run
@@ -309,9 +317,12 @@ exclusive. All tested splits and bytewise parity checks are retained.
 Normal `layout` remains the original co-resident test for comparison.
 Allocation, copying and packing stay outside the CUDA-event timing;
 speedup is relative to the first passing row, so compare raw latencies
-when testing the reverse order. New diagnostics have not been executed
-on GPU yet. For details of the observed context effect, see
-[repeat measurement ledger](results/k12-repeat-8192x8192.md).
+when testing the reverse order. All three diagnostics now pass on GB10.
+Use the isolated modes as the preferred layout comparison, not the
+co-resident speedups. The [control and isolated results](results/k12-isolated-8192x8192.md)
+localize the anomaly to the interval after host packing and show that the
+direct tiled kernel is competitive with tuned split-K. This is not a
+causal attribution to a specific memory or clock mechanism.
 
 ## Validation and timing
 
