@@ -6,8 +6,11 @@ row-major matrix, x is one vector of length K, and each output is a dot
 product. This is representative of a projection in single-token LLM decoding.
 This is not a full inference engine or a model quantizer.
 
-**Status:** CPU format tests passed; CUDA executable build, device correctness,
-performance and native MMA instruction verification are pending on DGX Spark.
+**Status:** CPU format tests and generic CUDA compilation passed on DGX Spark.
+Native compilation initially failed because the shorthand architecture flag also
+requested generic compute_121 PTX. The explicit architecture-specific build
+flag below addresses this; native compilation and device correctness,
+performance and native MMA instruction verification are still pending.
 No measured GPU speedups are claimed.
 
 ## Setup and run
@@ -18,7 +21,8 @@ On GB10 with CUDA 13.x (no Python, PyTorch, cuBLAS or CUTLASS required):
 cd 10_gb10_gemv
 make cpu-test             # CPU-only format and mapping tests
 make                      # generic CUDA kernels, -arch=sm_121
-make native               # adds native FP4 MMA, -arch=sm_121a
+make native               # adds native FP4 MMA, compute_121a -> sm_121a
+make check-generic        # CPU + generic GPU correctness checks
 make check                # small GPU correctness matrix, including tail rows
 
 ./gemv 8192 8192 30 all
@@ -33,6 +37,11 @@ or `sweep`). Defaults: 8192, 8192, 30, all. M need not be a multiple of
 selected by building the separate architecture-specific binary; no silent
 fallback to a different kernel. Override `ARCH` for compatible GPUs (FP8
 CUDA support is needed for K5), or `NVCC_FLAGS` for compiler diagnostics.
+
+The native build deliberately uses `-gencode=arch=compute_121a,code=sm_121a`
+instead of `-arch=sm_121a`. NVCC's architecture-specific shorthand also
+requests generic `compute_121` PTX, which cannot assemble the block-scaled
+MMA instruction. See [NVCC 13.0: GPU architecture options](https://docs.nvidia.com/cuda/archive/13.0.0/cuda-compiler-driver-nvcc/index.html#gpu-architecture-arch).
 
 ## Progression
 
