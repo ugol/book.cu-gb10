@@ -6,12 +6,13 @@ row-major matrix, x is one vector of length K, and each output is a dot
 product. This is representative of a projection in single-token LLM decoding.
 This is not a full inference engine or a model quantizer.
 
-**Status:** CPU format tests and generic CUDA compilation passed on DGX Spark.
-Native compilation initially failed because the shorthand architecture flag also
-requested generic compute_121 PTX. The explicit architecture-specific build
-flag below addresses this; native compilation and device correctness,
-performance and native MMA instruction verification are still pending.
-No measured GPU speedups are claimed.
+**Status:** CPU format tests, generic SM121 compilation and native SM121a
+compilation passed on DGX Spark. The user-provided `make check` run passed
+**73/73 GPU reference checks** across small/tail-row shapes and scheduling
+sweeps, including K10 and K11. Native K10/K11 output matched the decoded
+NVFP4 reference exactly on these tested inputs. Large-matrix throughput,
+SASS inspection and Compute Sanitizer checks are still pending. See the
+[raw validation log](results/make-check-gb10.txt).
 
 ## Setup and run
 
@@ -227,6 +228,34 @@ The first version uses explicit CUDA allocations and copies outside
 the timed section. Zero-copy/shared-memory CPU-to-GPU pipelines are a
 separate future experiment; the chapter should not conflate transfer
 time with device-only GEMV throughput.
+
+## Initial GB10 device validation
+
+User-supplied `make check` output: GB10 SM 12.1, 48 SMs, 24 MiB L2.
+Both binaries compiled; all CPU checks and GPU rows passed.
+
+| Binary and mode | M × K | GPU PASS |
+|---|---:|---:|
+| Generic all | 17 × 64 | 9 |
+| Generic all | 129 × 192 | 9 |
+| Native all | 17 × 64 | 11 |
+| Native all | 129 × 192 | 11 |
+| Native all | 513 × 1024 | 11 |
+| Native sweep | 1025 × 512 | 22 |
+| Total | | **73** |
+
+Four K10 and six K11 checks returned zero maximum absolute error against
+the quantized CPU oracle. The output quantization NRMSE was nonzero versus
+FP32 (for example 0.145 at 1025 × 512); exact kernel agreement does not
+mean lossless quantization.
+
+At 1025 × 512, K9/K10 measured 15.104/13.120 us, K11 with eight splits
+14.384 us, and K7/K8 best 28.464/27.008 us. At 513 × 1024,
+K9/K10/K11 measured 15.328/17.568/15.312 us; FP16 K4 was 10.480 us.
+These are small, cache-resident, launch-sensitive tests with only two
+iterations per sample, not a basis for selecting a production kernel.
+The next benchmark should stream the 8192 × 8192 weights (all formats
+exceed 24 MiB L2), with at least 30 iterations per sample and a split/grid sweep.
 
 ## References
 
