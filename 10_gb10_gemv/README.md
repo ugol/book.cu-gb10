@@ -16,6 +16,8 @@ Best measured native K11: four splits, 221.861 us, 170.15 effective weight
 GB/s and 604.96 useful GFLOP/s. SASS inspection and Compute Sanitizer
 checks remain pending. See [small-shape log](results/make-check-gb10.txt)
 and [large-shape measurements](results/gemv-8192x8192.md).
+The new K12 tiled weight layout passes 40 CPU packing tests; it has not
+yet been built or executed on the GPU. The 107 prior checks precede K12.
 
 ## Setup and run
 
@@ -32,11 +34,12 @@ make check                # small GPU correctness matrix, including tail rows
 ./gemv 8192 8192 30 all
 ./gemv-native 8192 8192 30 all
 ./gemv-native 8192 8192 30 sweep
+./gemv-native 8192 8192 30 layout  # matched K10/K11 vs K12 only
 ```
 
 Arguments: M (rows), K (columns, **multiple of 64** for aligned packed
-formats), iterations per sample, and kernel selector (`all`, `k1`…`k11`,
-or `sweep`). Defaults: 8192, 8192, 30, all. M need not be a multiple of
+formats), iterations per sample, and kernel selector (`all`, `k1`…`k12`,
+`sweep` or `layout`). Defaults: 8192, 8192, 30, all. M need not be a multiple of
 32 or 16. The generic binary has K1–K9 only. Native paths are explicitly
 selected by building the separate architecture-specific binary; no silent
 fallback to a different kernel. Override `ARCH` for compatible GPUs (FP8
@@ -63,14 +66,16 @@ MMA instruction. See [NVCC 13.0: GPU architecture options](https://docs.nvidia.c
 | K9 | NVFP4-style E2M1 + UE4M3 group scale | NVFP4 | Software decode and FP32 accumulation on CUDA cores |
 | K10 | Same NVFP4 | Same NVFP4 | Native Blackwell warp MMA, 16 rows per warp |
 | K11 | Same NVFP4 | Same NVFP4 | Parallel split-K and second reduction kernel; tune number of CTAs |
+| K12 | Same NVFP4 bits, tile-interleaved | Same NVFP4 | Prepack four A fragments and scale words per warp tile; matched direct and split-K paths |
 
-See `kernels.cuh` for K1–K9, `native.cuh` for K10–K11,
-`quant.h` for the encodings and `bench.cu` for the common runner.
+See `kernels.cuh` for K1–K9, `native.cuh` for K10–K12,
+`quant.h` for the encodings, `mma_layout.h` for the K12 packer, and
+`bench.cu` for the common runner.
 
 This is not a guaranteed monotonic optimization ladder. K7 can have worse
 activation-load patterns than K6, and the MMA path can lose to CUDA cores
 for N=1. K4–K6 change precision. K9 changes activation precision too.
-Compare same-format K1/K2/K3, K6/K7/K8 and K9/K10/K11 to isolate
+Compare same-format K1/K2/K3, K6/K7/K8 and K9/K10/K11/K12 to isolate
 implementation improvements from quantization.
 
 ## Format and memory arithmetic
@@ -83,6 +88,9 @@ to [-7,7]. For NVFP4, eight E2M1 values are stored per uint32_t and each
 tensor-level scale is fixed to 1; four group scales are packed in
 one uint32_t per K=64 tile. This is a simple row-major lab layout,
 not a checkpoint interchange format or cuBLASLt/CUTLASS swizzle.
+K12 reorders these already-quantized words and scales into contiguous
+warp tiles, zero padding only the last partial row tile. No quantization
+parameters or decoded values change.
 
 For M=K=8192 (weights plus scale metadata, excluding activation and output):
 
@@ -170,6 +178,77 @@ crossover, particularly for smaller M and larger K.
 ./gemv-native 16384 8192 30 all
 ```
 
+**Experiment 5 — tile-interleaved native weights (K12)**
+
+K10/K11 assemble each lane's four A registers using four scalar loads
+from two rows of the row-major packed matrix. For K12 we build the same
+registers ahead of time, in the order each MMA lane will consume them.
+
+Each 16×64 A tile is a 576-byte, 16-byte-aligned record:
+
+```text
+tile[row_tile][k_tile]
+  lane[ 0] = {a0,a1,a2,a3}  16 bytes
+  lane[ 1] = {a0,a1,a2,a3}  16 bytes
+  ...
+  lane[31] = {a0,a1,a2,a3}  16 bytes
+  scale[0..15]              64 bytes
+                             ---------
+                            576 bytes
+```
+
+With lane `l = 4*g + t` (g=0..7, t=0..3), its four words are:
+
+| Register | Row within tile | K elements within tile |
+|---|---:|---|
+| a0 | g | 8t ... 8t+7 |
+| a1 | g+8 | 8t ... 8t+7 |
+| a2 | g | 32+8t ... 39+8t |
+| a3 | g+8 | 32+8t ... 39+8t |
+
+The scale words for row g and g+8 are interleaved as
+`scale[2*g]` and `scale[2*g+1]`. Quad lanes 0 and 1 supply them to
+the MMA with the same scale selectors as K10.
+
+The intended result is one aligned 128-bit weight load per lane
+and a contiguous 64-byte scale load across the active scale-provider
+lanes. A complete warp weight fragment occupies sixteen 32-byte sectors,
+versus up to 32 sector requests for the four disjoint scalar loads in
+K10/K11 (assuming aligned rows and 32-byte sectors). The original
+loads may reuse cache sectors, so this is not a prediction of DRAM
+traffic or a guaranteed speedup. Verify actual vector load lowering
+and memory-sector requests in SASS and profiling.
+
+There is no storage overhead at M divisible by 16: 576 bytes per
+1024 weights = 4.5 bits/weight including scales. For other positive M,
+zero padding up to 15 rows ensures all MMA lanes can read safely.
+The benchmark includes this physical tail padding in K12 weight bytes.
+Activation layout, quantization, scale selectors, MMA, CTA geometry,
+tile order within each split and reduction are otherwise identical.
+Offline repacking is outside the kernel timings; deployment must
+account for it if weights are frequently replaced.
+
+Run matched comparisons with identical geometry and split boundaries
+(1 direct; 2, 4, 8, 16 split-K when there are enough K tiles):
+
+```bash
+./gemv-native 8192 8192 30 layout
+./gemv-native 4096 16384 30 layout
+./gemv-native 16384 4096 30 layout
+```
+
+The mode checks every output against the decoded CPU reference **and**
+compares the pre-timing GPU output of each row-major/tiled pair bitwise.
+Any mismatch returns nonzero. `sweep` also includes the matched pairs.
+`k12` runs only the tiled direct and default split-K variants; use
+`layout` for the focused comparison and split sweep.
+`make layout M=8192 K=8192 ITERS=30` is a shorthand.
+
+CPU tests verify all original packed words and scale words are consumed
+exactly once in reconstructed fragments, all padded words/scales are
+zero and all 16-byte lane records are aligned, over 40 shapes.
+GPU correctness, performance and instruction selection remain pending.
+
 ## Validation and timing
 
 - Deterministic inputs, varying magnitudes by row and quantization group,
@@ -183,13 +262,14 @@ crossover, particularly for smaller M and larger K.
 - 5 warmup executions and 3 CUDA-event samples. Each sample averages
   the requested iterations, and the median is reported. Input
   generation, quantization, reference computation, allocation, transfers
-  and validation are outside timed regions. K11 includes the partial
+  and validation are outside timed regions. K12 offline packing is also
+  outside timing. K11 and K12 split-K include the partial
   computation **and** final reduction in its timed region.
-- Effective weight GB/s includes scales but excludes activation,
+- Effective weight GB/s includes scales and K12 tail padding but excludes activation,
   output, split-K workspace and cache effects. It is not a DRAM counter.
   GF/s denotes useful GEMV FLOPs (2*M*K, no padding multiplier).
   Speedup is relative to the first passing timed row in this invocation.
-  `CTA` excludes K11's final reduction grid; `res.` is theoretical CTAs/SM
+  `CTA` excludes the split-K final reduction grid; `res.` is theoretical CTAs/SM
   from CUDA's occupancy API, not achieved occupancy. Registers are for the
   main kernel only.
 - GPU failures produce nonzero exit status. CPU test includes all finite
@@ -204,6 +284,8 @@ make check
 compute-sanitizer --tool memcheck ./gemv-native 129 192 1 all
 compute-sanitizer --tool memcheck ./gemv-native 257 512 1 sweep
 compute-sanitizer --tool initcheck ./gemv-native 129 192 1 all
+compute-sanitizer --tool memcheck ./gemv-native 33 192 1 layout
+compute-sanitizer --tool initcheck ./gemv-native 129 192 1 layout
 ```
 
 Compiler resources and disassembly (clean/rebuild when flags change):
@@ -219,6 +301,8 @@ If Nsight Compute is available, profile a selected variant:
 ```bash
 ncu --set basic --kernel-name regex:k7_int4_vec --launch-skip 6 --launch-count 1 \
     ./gemv-native 8192 8192 3 k7
+ncu --set basic --kernel-name regex:k12_mma_tiled --launch-skip 6 --launch-count 1 \
+    ./gemv-native 8192 8192 3 layout
 ncu --query-metrics
 ```
 
@@ -234,7 +318,7 @@ time with device-only GEMV throughput.
 
 ## Initial GB10 device validation
 
-User-supplied `make check` output: GB10 SM 12.1, 48 SMs, 24 MiB L2.
+User-supplied `make check` output (before K12 was added): GB10 SM 12.1, 48 SMs, 24 MiB L2.
 Both binaries compiled; all CPU checks and GPU rows passed.
 
 | Binary and mode | M × K | GPU PASS |

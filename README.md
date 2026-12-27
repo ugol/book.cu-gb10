@@ -57,7 +57,7 @@ Start with [the GB10 overview](README_GB10.md), the
 
 ## Additional GB10 optimization lab
 
-[Quantized GEMV](10_gb10_gemv/README.md) is a standalone extension to the book: FP32 through NVFP4, SM-count-aware scheduling, native SM121a MMA, and split-K. CPU format tests and both CUDA builds passed on Spark, along with 107/107 GPU checks (73 small-shape and 34 8192 × 8192 comparison/sweep). Best native NVFP4 split-K result: 221.861 us and 170.15 effective weight GB/s; Compute Sanitizer and profiling remain pending.
+[Quantized GEMV](10_gb10_gemv/README.md) is a standalone extension to the book: FP32 through NVFP4, SM-count-aware scheduling, native SM121a MMA, and split-K. CPU format tests and both CUDA builds passed on Spark, along with 107/107 GPU checks before K12 (73 small-shape and 34 8192 × 8192 comparison/sweep). Best native NVFP4 split-K result: 221.861 us and 170.15 effective weight GB/s; K12 adds a tile-interleaved native weight layout with 40 passing CPU packing cases; K12 GPU validation, Compute Sanitizer and profiling remain pending.
 
 ## License
 

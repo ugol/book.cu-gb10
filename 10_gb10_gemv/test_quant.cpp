@@ -1,4 +1,5 @@
 #include "quant.h"
+#include "mma_layout.h"
 #include <cassert>
 #include <cstdio>
 #include <array>
@@ -93,5 +94,48 @@ int main() {
     for(auto &r:seen_a) for(int v:r) assert(v==1);
     for(auto &r:seen_b) for(int v:r) assert(v==1);
     for(auto &r:seen_c) for(int v:r) assert(v==1);
+    // Check bit-exact tile repacking by reconstructing every source word
+    // and scale through an independent lane-to-row mapping. Include several
+    // tiles in each dimension and every kind of tail row.
+    int layout_cases=0;
+    for(int m:{1,8,15,16,17,31,32,33,65,129}) for(int k:{64,128,192,1024}) {
+        int kt=k/64, mt=(m+15)/16;
+        std::vector<uint32_t> qw(size_t(m)*k/8), sw(size_t(m)*kt);
+        for(auto &v:qw) v=rng();
+        for(auto &v:sw) v=rng();
+        auto packed=pack_mma_a(qw.data(),sw.data(),m,k);
+        assert(packed.size()==size_t(mt)*kt);
+        std::vector<int> seen_q(qw.size()),seen_s(sw.size());
+        for(int rt=0;rt<mt;++rt) for(int tile=0;tile<kt;++tile) {
+            const auto &v=packed[size_t(rt)*kt+tile];
+            assert(reinterpret_cast<uintptr_t>(&v)%16==0);
+            for(int lane=0;lane<32;++lane) {
+                assert(reinterpret_cast<uintptr_t>(v.lane[lane])%16==0);
+                for(int reg=0;reg<4;++reg) {
+                    int r=16*rt+lane/4+8*(reg%2);
+                    int w=8*tile+(lane%4)+4*(reg/2);
+                    if(r<m) {
+                        size_t i=size_t(r)*(k/8)+w;
+                        assert(v.lane[lane][reg]==qw[i]);
+                        ++seen_q[i];
+                    } else assert(v.lane[lane][reg]==0);
+                }
+                int t=lane%4;
+                if(t<2) {
+                    int r=rt*16+lane/4+8*t;
+                    uint32_t scale=v.scale[2*(lane/4)+t];
+                    if(r<m) {
+                        size_t i=size_t(r)*kt+tile;
+                        assert(scale==sw[i]);
+                        ++seen_s[i];
+                    } else assert(scale==0);
+                }
+            }
+        }
+        for(int i:seen_q) assert(i==1);
+        for(int i:seen_s) assert(i==1);
+        ++layout_cases;
+    }
+    printf("PASS: K12 bit-exact MMA tile packing, padding and alignment (%d cases)\n",layout_cases);
     puts("PASS: E2M1/E4M3 codes and rounding, INT4/NVFP4 packing, 1000 random groups, MMA fragment coverage");
 }
