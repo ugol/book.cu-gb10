@@ -10,9 +10,12 @@ This is not a full inference engine or a model quantizer.
 compilation passed on DGX Spark. The user-provided `make check` run passed
 **73/73 GPU reference checks** across small/tail-row shapes and scheduling
 sweeps, including K10 and K11. Native K10/K11 output matched the decoded
-NVFP4 reference exactly on these tested inputs. Large-matrix throughput,
-SASS inspection and Compute Sanitizer checks are still pending. See the
-[raw validation log](results/make-check-gb10.txt).
+NVFP4 reference exactly on these small tested inputs. The subsequent
+8192 × 8192 run and sweep add 34/34 checks (107/107 cumulative).
+Best measured native K11: four splits, 221.861 us, 170.15 effective weight
+GB/s and 604.96 useful GFLOP/s. SASS inspection and Compute Sanitizer
+checks remain pending. See [small-shape log](results/make-check-gb10.txt)
+and [large-shape measurements](results/gemv-8192x8192.md).
 
 ## Setup and run
 
@@ -254,8 +257,12 @@ At 1025 × 512, K9/K10 measured 15.104/13.120 us, K11 with eight splits
 K9/K10/K11 measured 15.328/17.568/15.312 us; FP16 K4 was 10.480 us.
 These are small, cache-resident, launch-sensitive tests with only two
 iterations per sample, not a basis for selecting a production kernel.
-The next benchmark should stream the 8192 × 8192 weights (all formats
-exceed 24 MiB L2), with at least 30 iterations per sample and a split/grid sweep.
+The subsequent [8192 × 8192 benchmark and sweep](results/gemv-8192x8192.md)
+used 30 iterations per sample and three samples; all 34 additional checks
+passed. Four-way split-K was the observed optimum, 1.186× faster than
+unsplit native MMA and 3.969× faster than the same-format CUDA-core
+NVFP4 path in the sweep. The INT4 grid sweep did not improve K7; K7 itself
+was substantially slower than K6. Retain all variants for teaching.
 
 ## References
 
