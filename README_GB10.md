@@ -21,7 +21,7 @@ or performance path is universally supported.
 
 | Chapter | Source directory | GB10 status |
 | --- | --- | --- |
-| 2 — CUDA basics | `0_vecadd/` | **Verified:** 3/3 standalone tests |
+| 2 — CUDA basics | `0_vecadd/` | **Verified:** 3/3 original standalone tests and managed/system correctness examples; five-way [memory benchmark](0_vecadd/gb10/README.md#five-way-memory-benchmark) added, GPU validation pending |
 | 3 — Naive primitives | `1_naive/` | **Verified:** 8/8 standalone programs; executables in `bin/` |
 | 4 — MNIST | `2_mnist/` | **Verified training:** v1–v5 for 10 epochs; v2/v3 are CPU examples |
 | 5 — Transformer | `3_transformer/` | **Verified core paths:** 228/228 forward/backward parity and 6/6 gradient-stride checks; matched 100-step training and inference smoke |
