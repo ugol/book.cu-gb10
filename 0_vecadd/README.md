@@ -80,7 +80,11 @@ make -C 0_vecadd/gb10 bench
 ```
 
 The benchmark has separate CPU, explicit-copy, GPU-only, end-to-end
-and requested-buffer-footprint metrics. Hardware validation is pending.
+and requested-buffer-footprint metrics. The benchmark compiled and passed
+all five strategies on GB10 across four sizes (20 strategy/size runs,
+100 full validation scans). At 16,777,216 elements, mapped memory achieved
+246.47 effective GB/s vs 242.77 GB/s for pageable explicit copies, using
+half the requested buffer footprint. See the [measurements](gb10/results/vecadd-memory-gb10.md).
 
 These **do not replace** the original `malloc` + `cudaMalloc` +
 `cudaMemcpy` teaching examples. Both new examples check all results;

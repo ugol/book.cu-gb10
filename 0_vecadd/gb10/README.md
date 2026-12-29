@@ -169,8 +169,32 @@ the streaming experiment.
 One strategy is allocated at a time. Repeat forward and reverse runs
 or use separate processes to expose clock, thermal, cache and order
 effects. There is no assumption that shared-memory modes will win the
-GPU-only comparison. CUDA compilation and measurements of this new
-five-way benchmark on GB10 are pending. A temporary CPU mock of the
+GPU-only comparison.
+
+### Hardware validation and first measurements
+
+**Verified on GB10, 2026-12-29.** `nvcc` compiled the benchmark and
+`make check` passed on all five strategies for N=1, 257 and 1,048,579.
+The default N=16,777,216 benchmark also passed all five strategies:
+20 successful strategy/size executions and 100 complete CPU output
+validations (first, repeated and final checks). Device capabilities:
+managed=1, mapped=1, pageable=1, ATS=1, directManagedHost=0.
+
+For the 192 MiB working set, mapped host memory delivered 246.47 GB/s
+of effective GPU-only bandwidth vs 242.77 GB/s for pageable explicit
+copies, while using half the requested buffer payload and eliminating
+explicit copies. Repeated CPU-to-GPU-to-CPU transaction medians were
+29.780 ms mapped vs 33.207 ms pageable, dominated by CPU input creation
+and output checking. At the approximately 12 MiB working set, the
+explicit-copy device buffers showed 1.47 TB/s of effective bandwidth,
+consistent with L2 reuse, while mapped memory gave 154.16 GB/s. The
+cause of the layout-dependent performance reversal is unverified;
+these are single runs at each size, not repeated-process statistics.
+See [the measurement ledger](results/vecadd-memory-gb10.md).
+Additional large-shape sweeps, reverse/isolated process runs and
+hardware counter profiling remain pending.
+
+Before hardware testing, a temporary CPU mock of the
 CUDA operations exercised the host-side control flow with strict C++17
 warnings and UBSan: all five paths, N=1/257/1048579, reverse order,
 unsupported capability handling and invalid arguments passed. This is
