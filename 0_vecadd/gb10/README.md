@@ -2,7 +2,7 @@
 
 The original `0_vecadd/` examples deliberately show `malloc`, `cudaMalloc`
 and `cudaMemcpy` as in the conventional discrete-GPU memory model.
-These **two additional standalone examples** keep the originals unchanged.
+These **two additional standalone correctness examples** keep the originals unchanged.
 
 | Program | Allocation | Explicit `cudaMemcpy` |
 | --- | --- | --- |
@@ -73,3 +73,105 @@ examples, not a bandwidth or speedup claim.
 
 Original book files `vecadd.cu`, `vecadd_scalable.cu`, and
 `tensor_add_3d.cu` are unchanged.
+
+## Five-way memory benchmark
+
+`vecadd_memory.cu` compares the same FP32, 256-thread, bounds-checked
+kernel using five allocation strategies; the existing examples remain
+unchanged.
+
+| Selector | CPU buffers | GPU buffers | Explicit copies per transaction |
+|---|---|---|---|
+| `pageable` | `malloc` | Separate `cudaMalloc` | 2 H2D + 1 D2H |
+| `pinned` | `cudaMallocHost` | Separate `cudaMalloc` | 2 H2D + 1 D2H |
+| `managed` | `cudaMallocManaged` | Same managed allocation | None |
+| `mapped` | `cudaHostAllocMapped` | Alias from `cudaHostGetDevicePointer` | None |
+| `system` | `malloc` | Same pageable host pointer | None (capability-gated) |
+
+From the repository root:
+
+```bash
+make -C 0_vecadd/gb10 check
+make -C 0_vecadd/gb10 bench
+cd 0_vecadd/gb10
+./vecadd_memory 67108864 30 5 all
+./vecadd_memory 67108864 30 5 reverse
+```
+
+Arguments: element count, GPU-only launches per sample, number of
+samples, selector. Defaults: 16,777,216 elements (64 MiB per array),
+30 launches, five samples, all strategies. `reverse` reverses strategy
+order. You can also run each strategy in a separate process:
+
+```bash
+for mode in pageable pinned managed mapped system; do
+    ./vecadd_memory 67108864 30 5 "$mode"
+done
+```
+
+The program prints the GB10 device capabilities (including pageable
+memory access, ATS, and direct host access to GPU-resident managed
+memory). Unsupported managed/mapped/system paths are explicitly
+reported as SKIP; a single unsupported selected mode returns 77.
+Other CUDA errors, bad arguments and incorrect results return nonzero.
+
+### What gets timed
+
+1. **Allocation:** all requested application buffers; CUDA context
+   initialization and event creation are outside this timing.
+   Allocation timing does not necessarily include physical page
+   commitment; first touch is represented in the first transaction.
+2. **First transaction:** one fresh allocation, host initializes two
+   inputs and poisons the output, two H2D copies if needed, one GPU
+   launch, wait for the GPU, one D2H copy if needed, then host reads
+   and verifies the whole result. Includes first-use costs.
+3. **Repeated transactions:** repeat the same complete workflow with
+   different inputs and report medians across the samples. Every
+   result is checked. Full CPU initialization and result verification
+   are deliberately timed: managed/pageable/zero-copy paths may incur
+   costs upon accessing memory from a different processor.
+4. **Steady-state GPU only:** three warm-up launches, then samples of
+   repeated launches on the same buffers without CPU touches; CUDA
+   events bracket each sample. Output is verified again outside the
+   timed region.
+
+`init`, `H2D`, `launch+wait`, `D2H`, `CPU_check` and
+`total` use a monotonic wall clock. `gpu_event` is CUDA event
+time for the same single launch (contained in launch+wait; do not
+add both). The independently computed medians need not sum to the
+median total. Total excludes allocation, event creation and freeing;
+for fresh end-to-end including allocation add the first alloc and
+total columns. CPU verification computes an exact reference without
+allocating an extra array. This makes total a reproducible
+CPU-produced, GPU-computed, CPU-consumed workflow rather than merely
+a launch or no-op synchronization. Host initialization fills the output
+with a sentinel; this can shift first-touch/page placement and is
+deliberately the same CPU workload for all strategies.
+
+H2D/D2H zeros are **no explicit copies**, not evidence of zero
+memory-management cost. Copies use synchronous `cudaMemcpy` plus
+completion synchronization in both explicit-copy modes. No explicit
+managed-memory prefetch, memory advice, host-write-combined allocation,
+asynchronous overlap or GPU kernel tuning is used.
+
+`buffers_MiB` is requested payload (six arrays for explicit-copy,
+three for shared), **not measured RSS or resident physical memory**.
+Both strategies still need distinct buffers for the output and inputs.
+On GB10 all buffers ultimately draw from the shared DRAM pool; driver
+overheads, page mappings, cache effects and lazy allocation can change
+the actual footprint. At 67,108,864 elements, requested totals are
+1536 MiB vs 768 MiB; the kernel's logical memory traffic is 768 MiB per
+launch. Effective GB/s is 3*N*sizeof(float) / GPU-only time (decimal
+GB/s), not a hardware DRAM traffic measurement. Cached shapes may
+exceed the nominal DRAM bandwidth; choose arrays larger than L2 for
+the streaming experiment.
+
+One strategy is allocated at a time. Repeat forward and reverse runs
+or use separate processes to expose clock, thermal, cache and order
+effects. There is no assumption that shared-memory modes will win the
+GPU-only comparison. CUDA compilation and measurements of this new
+five-way benchmark on GB10 are pending. A temporary CPU mock of the
+CUDA operations exercised the host-side control flow with strict C++17
+warnings and UBSan: all five paths, N=1/257/1048579, reverse order,
+unsupported capability handling and invalid arguments passed. This is
+not a CUDA compilation, device test or performance measurement.

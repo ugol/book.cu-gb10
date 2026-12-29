@@ -70,6 +70,18 @@ Build/run separately:
 make -C 0_vecadd/gb10 run
 ```
 
+For a measured five-way comparison of pageable explicit copies, pinned
+explicit copies, managed, mapped and ordinary system allocations, see
+the [memory benchmark](gb10/README.md#five-way-memory-benchmark):
+
+```bash
+make -C 0_vecadd/gb10 check
+make -C 0_vecadd/gb10 bench
+```
+
+The benchmark has separate CPU, explicit-copy, GPU-only, end-to-end
+and requested-buffer-footprint metrics. Hardware validation is pending.
+
 These **do not replace** the original `malloc` + `cudaMalloc` +
 `cudaMemcpy` teaching examples. Both new examples check all results;
 both examples were subsequently tested successfully on the user's
