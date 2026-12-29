@@ -21,7 +21,7 @@ or performance path is universally supported.
 
 | Chapter | Source directory | GB10 status |
 | --- | --- | --- |
-| 2 — CUDA basics | `0_vecadd/` | **Verified:** 3/3 original standalone tests and managed/system correctness examples; five-way [memory benchmark](0_vecadd/gb10/README.md#five-way-memory-benchmark) verified: 20/20 strategy/size runs; mapped memory 246.47 effective GB/s at N=16,777,216 |
+| 2 — CUDA basics | `0_vecadd/` | **Verified:** 3/3 original standalone tests and managed/system correctness examples; five-way [memory benchmark](0_vecadd/gb10/README.md#five-way-memory-benchmark) verified: 50/50 strategy/size runs (310 full validations); mapped memory competitive at 192 MiB, 208.36 vs 244.02 effective GB/s at 768 MiB; see [isolated sweep](0_vecadd/gb10/results/vecadd-memory-sweep-gb10.md) |
 | 3 — Naive primitives | `1_naive/` | **Verified:** 8/8 standalone programs; executables in `bin/` |
 | 4 — MNIST | `2_mnist/` | **Verified training:** v1–v5 for 10 epochs; v2/v3 are CPU examples |
 | 5 — Transformer | `3_transformer/` | **Verified core paths:** 228/228 forward/backward parity and 6/6 gradient-stride checks; matched 100-step training and inference smoke |

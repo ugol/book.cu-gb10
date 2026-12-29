@@ -151,3 +151,5 @@ Run a size sweep including the L2 crossover and a larger working set
 separate processes, and profile L2/cache traffic, DRAM traffic,
 translation and stall behaviour where supported. No new CUDA code
 or causal hardware claims are needed to record these initial results.
+
+**Follow-up:** the [isolated-process size sweep](vecadd-memory-sweep-gb10.md) was completed with 30 additional passing runs. Use it for the L2 crossover and the 768 MiB comparison; it qualifies the preliminary mapped-memory result.

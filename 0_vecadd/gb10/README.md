@@ -191,8 +191,17 @@ consistent with L2 reuse, while mapped memory gave 154.16 GB/s. The
 cause of the layout-dependent performance reversal is unverified;
 these are single runs at each size, not repeated-process statistics.
 See [the measurement ledger](results/vecadd-memory-gb10.md).
-Additional large-shape sweeps, reverse/isolated process runs and
-hardware counter profiling remain pending.
+A subsequent [isolated-process size sweep](results/vecadd-memory-sweep-gb10.md)
+adds 30/30 passing runs (210 full validations), bringing cumulative
+validation to 50 passing runs and 310 full CPU output validations.
+The device-buffer L2 crossover is visible at a 24 MiB working set;
+streaming device bandwidth is about 244 GB/s. At 192 MiB, mapped and
+pageable device-buffer performance are again comparable (241.17 vs
+244.37 effective GB/s). At 768 MiB, mapped trails pageable GPU-only
+bandwidth (208.36 vs 244.02 GB/s) but yields a shorter repeated full
+transaction (119.630 vs 132.234 ms), half the requested payload and
+no explicit copy. Exact profiling and independent repeated-process
+statistics remain pending.
 
 Before hardware testing, a temporary CPU mock of the
 CUDA operations exercised the host-side control flow with strict C++17
