@@ -55,6 +55,12 @@ Start with [the GB10 overview](README_GB10.md), the
 [compatibility ledger](COMPATIBILITY.md), or
 [Chapter 9's GB10 test guide](7_quant/gb10/README.md).
 
+## Supplemental exercises
+
+- [10_primes](10_primes/README.md) — 64-bit trial division and wheel
+  factorization (6k ± 1) with shared CUDA/HIP kernels, CPU verification,
+  and kernel benchmarks. GB10: 44/44 CLI cases passed; HIP pending.
+
 ## License
 
 Educational materials for CUDA programming.
