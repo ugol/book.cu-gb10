@@ -1,11 +1,8 @@
 #pragma once
 
-#include <algorithm>
-#include <cerrno>
+#include "benchmark.hpp"
 #include <chrono>
-#include <climits>
 #include <cstring>
-#include <vector>
 
 constexpr unsigned THREADS = 256;
 constexpr unsigned BLOCKS_PER_SM = 32; // grid cap, not occupancy
@@ -15,6 +12,7 @@ struct Result {
     u64 candidates;
     unsigned blocks;
     float ms;
+    double transaction_ms;
     bool ok;
 };
 
@@ -47,7 +45,7 @@ struct Device {
         const u64 small = small_factor(n);
         const u64 work = WORK_ITEMS(limit);
         if (n < 4 || small || !work)
-            return {small, 0, 0, 0, true};
+            return {small, 0, 0, 0, 0, true};
 
         const unsigned blocks = static_cast<unsigned>(std::min(
             (work + THREADS - 1) / THREADS,
@@ -55,6 +53,8 @@ struct Device {
 
         std::vector<float> times;
         times.reserve(repetitions);
+        std::vector<double> transactions;
+        transactions.reserve(repetitions);
 
         u64 result = ULLONG_MAX;
         bool ok = true;
@@ -62,6 +62,7 @@ struct Device {
         // Warm-up followed by measured iterations. Reset and result
         // readback are deliberately outside the event timing interval.
         for (unsigned i = 0; i <= repetitions; ++i) {
+            const auto begin = std::chrono::steady_clock::now();
             CHECK(GPU(Memset)(factor, 0xff, sizeof(*factor)));
             CHECK(GPU(EventRecord)(start, 0));
             find_factor<<<blocks, THREADS>>>(n, limit, factor);
@@ -73,44 +74,25 @@ struct Device {
 
             u64 value;
             CHECK(GPU(Memcpy)(&value, factor, sizeof(value), GPU(MemcpyDeviceToHost)));
+            const auto end = std::chrono::steady_clock::now();
             if (i == 0) result = value;
             else {
                 times.push_back(ms);
+                transactions.push_back(std::chrono::duration<double, std::milli>(end - begin).count());
                 ok &= value == result;
             }
         }
 
-        std::sort(times.begin(), times.end());
-        const auto m = times.size() / 2;
-        const float median = times.size() % 2
-            ? times[m] : (times[m-1] + times[m]) / 2;
         return {result == ULLONG_MAX ? 0 : result,
-                CANDIDATES(limit), blocks, median, ok};
+                CANDIDATES(limit), blocks, median(times),
+                median(transactions), ok};
     }
 };
 
-inline bool parse_u64(const char *s, u64 &value)
-{
-    if (*s < '0' || *s > '9') return false;
-    errno = 0;
-    char *end = nullptr;
-    value = std::strtoull(s, &end, 10);
-    return errno != ERANGE && *end == '\0';
-}
-
 inline bool test(Device &device)
 {
-    const struct { u64 n, factor; } cases[] = {
-        {0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 2}, {5, 0},
-        {6, 2}, {7, 0}, {9, 3}, {25, 5}, {35, 5}, {49, 7},
-        {77, 7}, {121, 11}, {169, 13}, {221, 13}, {1009, 0},
-        {65537, 0}, {4294967291ULL, 0},
-        {1000006000009ULL, 1000003}, // 1000003^2
-        {1000000000039ULL, 0},
-        {ULLONG_MAX, 3}
-    };
     bool all = true;
-    for (const auto &c : cases) {
+    for (const auto &c : TEST_CASES) {
         const auto r = device.run(c.n, 1);
         const bool ok = r.ok && r.factor == c.factor &&
                         reference(c.n) == c.factor;
@@ -154,6 +136,7 @@ int main(int argc, char **argv)
     std::printf("Grid               %u x %u\n", r.blocks, r.blocks ? THREADS : 0);
     if (r.blocks) {
         std::printf("GPU kernel median  %.6f ms (%llu runs)\n", r.ms, repetitions);
+        std::printf("GPU transaction    %.6f ms (reset + launch + readback)\n", r.transaction_ms);
         if (r.ms > 0) std::printf("Candidate rate     %.2f million/s\n", r.candidates / (1000.0 * r.ms));
     } else std::puts("GPU kernel         skipped (host prefilter or empty range)");
     std::printf("CPU reference      %.6f ms (early exit)\n", cpu_ms);

@@ -58,8 +58,9 @@ Start with [the GB10 overview](README_GB10.md), the
 ## Supplemental exercises
 
 - [10_primes](10_primes/README.md) — 64-bit trial division and wheel
-  factorization (6k ± 1) with shared CUDA/HIP kernels, CPU verification,
-  and kernel benchmarks. GB10: 44/44 CLI cases passed; HIP pending.
+  factorization (6k ± 1) with shared CUDA/HIP kernels, matched serial and
+  OpenMP CPU baselines, and benchmark targets. Original GB10 validation:
+  44/44 CLI cases passed; updated GPU driver and HIP pending.
 
 ## License
 
