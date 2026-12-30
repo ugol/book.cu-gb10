@@ -357,4 +357,59 @@ Observations:
   and 29.65× versus OpenMP, including steady-state GPU transaction
   overhead. Setup, prefilter and verification remain excluded.
 - Comparison covers only these two inputs and one machine; no HIP
-  result or CPU thread-count scaling sweep yet.
+  result yet. See the subsequent CPU thread-count scaling sweep below.
+
+## OpenMP affinity and scaling sweep (2026-12-30)
+
+User-reported on DGX Spark, N = 1000000000000037, 20 timed runs
+per executable, all 28 benchmark verifications passed:
+
+```sh
+for t in 1 2 4 8 10 16 20; do
+    OMP_NUM_THREADS=$t OMP_PROC_BIND=spread OMP_PLACES=cores \
+        make bench-cpu N=1000000000000037 RUNS=20
+done
+```
+
+| OMP threads | Serial trial (ms) | Serial wheel (ms) | OMP trial (ms) | OMP wheel (ms) | Trial speedup vs OMP 1 | Wheel speedup vs OMP 1 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 90.984587 | 30.287358 | 137.037321 | 45.671837 | 1.00× | 1.00× |
+| 2 | 90.986771 | 30.285231 | 70.050150 | 23.310119 | 1.96× | 1.96× |
+| 4 | 90.799634 | 30.216582 | 36.231548 | 12.402380 | 3.78× | 3.68× |
+| 8 | 90.651145 | 30.189942 | 19.400579 | 6.804239 | 7.06× | 6.71× |
+| 10 | 90.950642 | 30.283734 | 15.686839 | 5.583518 | 8.74× | 8.18× |
+| 16 | 90.942354 | 30.280366 | 10.786779 | 3.660524 | 12.70× | 12.48× |
+| 20 | 90.657386 | 30.177118 | 8.786448 | 3.068979 | 15.60× | 14.88× |
+
+The serial binaries do not use OpenMP and therefore do not honor
+the OpenMP affinity settings. At 1 thread, pinned OpenMP is
+1.51× slower than unpinned serial for both algorithms. A single
+OpenMP thread delivers about 231 million candidates/s versus 348
+million/s for unbound serial. At 20 threads, trial and wheel reach
+3599.04 and 3434.67 million candidates/s respectively.
+
+- Relative to the **pinned one-thread OpenMP baseline**, 20-thread
+  speedups are 15.60× (78.0% parallel efficiency) for trial and
+  14.88× (74.4%) for wheel.
+- Relative to the **serial executable in the same 20-thread batch**,
+  speedups are 10.32× (51.6%) for trial and 9.83× (49.2%) for wheel.
+- Wheel is 2.86× faster than trial at 20 OpenMP threads.
+- Comparing the new CPU medians with the earlier GPU transaction
+  medians on the same input (separate benchmark runs), CUDA remains
+  approximately 29.02× faster than OpenMP trial and 27.27× faster
+  than OpenMP wheel.
+
+NVIDIA documents GB10's heterogeneous CPU as 10 Cortex-X925 and
+10 Cortex-A725 cores (see [DGX Spark hardware overview](https://docs.nvidia.com/dgx/dgx-spark/hardware.html)).
+The affinity-sensitive single-thread rate is consistent with different
+core types/frequencies, but the actual CPU assignment and cause
+have not been measured. Equal static chunks can also leave faster
+cores waiting for slower ones at reduction/join. Compiler differences,
+frequency/power limits and runtime overhead are alternative contributors.
+
+A proposed next diagnostic is to pin both serial and OpenMP-one-thread
+binaries to each individual CPU using taskset and compare per-core
+rates. No mapping between Linux CPU IDs and core type is assumed.
+The current OpenMP loop uses explicit schedule(static), so changing
+OMP_SCHEDULE alone will not change scheduling; a schedule(runtime)
+variant would be needed for dynamic/guided experiments.
