@@ -6,7 +6,8 @@
 #include <cstring>
 
 #ifdef _OPENMP
-#include <omp.h>
+#include "omp_schedule.hpp"
+static OmpSchedule schedule;
 constexpr const char *BACKEND = "OpenMP";
 #else
 constexpr const char *BACKEND = "serial CPU";
@@ -39,13 +40,31 @@ static u64 scan(u64 n, u64 limit, u64 work, int &threads)
 #ifdef _OPENMP
     #pragma omp parallel reduction(min:best)
     {
-        #pragma omp master
-        threads = omp_get_num_threads();
+        if (schedule.weighted()) {
+            const auto [begin, end] = schedule.range(work, threads);
+            for (u64 i = begin; i < end; ++i) {
+                const u64 d = check_item(n, limit, i);
+                if (d && d < best) best = d;
+            }
+        } else {
+            #pragma omp master
+            threads = omp_get_num_threads();
 
-        #pragma omp for schedule(static)
-        for (u64 i = 0; i < work; ++i) {
-            const u64 d = check_item(n, limit, i);
-            if (d && d < best) best = d;
+            if (schedule.contiguous()) {
+                // Keep the original static baseline, including code generation.
+                #pragma omp for schedule(static)
+                for (u64 i = 0; i < work; ++i) {
+                    const u64 d = check_item(n, limit, i);
+                    if (d && d < best) best = d;
+                }
+            } else {
+                // Standard OpenMP runtime scheduling (including static,chunk).
+                #pragma omp for schedule(runtime)
+                for (u64 i = 0; i < work; ++i) {
+                    const u64 d = check_item(n, limit, i);
+                    if (d && d < best) best = d;
+                }
+            }
         }
     }
 #else
@@ -110,6 +129,10 @@ static bool test()
 int main(int argc, char **argv)
 {
     std::printf("%s / %s\n", ALGORITHM, BACKEND);
+#ifdef _OPENMP
+    schedule.init();
+    schedule.print();
+#endif
     if (argc == 2 && std::strcmp(argv[1], "--test") == 0)
         return test() ? EXIT_SUCCESS : EXIT_FAILURE;
 
@@ -133,6 +156,11 @@ int main(int argc, char **argv)
     std::printf("Candidates         %llu\n", r.count);
     std::printf("CPU threads        %d\n", r.threads);
     if (r.threads) {
+#ifdef _OPENMP
+        if (schedule.weighted())
+            std::printf("CPU weighted team  %d fast, %d slow\n",
+                        schedule.fast_threads(), r.threads - schedule.fast_threads());
+#endif
         std::printf("CPU scan median    %.6f ms (%llu runs)\n", r.ms, repetitions);
         if (r.ms > 0) std::printf("Candidate rate     %.2f million/s\n", r.count / (1000.0 * r.ms));
     } else std::puts("CPU scan           skipped (host prefilter or empty range)");

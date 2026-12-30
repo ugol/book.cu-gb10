@@ -83,7 +83,7 @@ flags and affinity consistent when comparing results.
 Both CPU variants use exactly the same prefilter, integer square-root
 bound, candidate functions and full-range scan as the corresponding GPU
 kernel: no global early exit. Serial finds the minimum factor locally;
-OpenMP uses static scheduling and `reduction(min:best)` across the team.
+OpenMP defaults to static scheduling and uses `reduction(min:best)` across the team.
 Each timed pass is verified against the warm-up result, which is independently
 checked against the odd-divisor reference outside the timed interval.
 
@@ -230,6 +230,8 @@ trial division, not a practical replacement for Miller–Rabin or Pollard rho.
 - host_test.cpp: CPU-only regression tests.
 - cpu.cpp: matched serial and OpenMP implementations for both algorithms.
 - benchmark.hpp: shared CLI parser, median timing helper and test cases.
+- omp_schedule.hpp: standard/weighted OpenMP scheduling selection.
+- schedule_test.cpp: partition coverage and CPU-list parser regression tests.
 - Makefile: separate CPU, CUDA, HIP, tests and benchmark targets.
 
 ## Validation status
@@ -410,9 +412,8 @@ frequency/power limits and runtime overhead are alternative contributors.
 A proposed next diagnostic is to pin both serial and OpenMP-one-thread
 binaries to each individual CPU using taskset and compare per-core
 rates. No mapping between Linux CPU IDs and core type is assumed.
-The current OpenMP loop uses explicit schedule(static), so changing
-OMP_SCHEDULE alone will not change scheduling; a schedule(runtime)
-variant would be needed for dynamic/guided experiments.
+At the time of this measurement, the OpenMP loop used only explicit
+schedule(static). The scheduling experiments below add runtime selection.
 
 ## Per-core pinned CPU measurements (2026-12-30)
 
@@ -469,6 +470,110 @@ static time was 8.786448 ms in the earlier scaling test. The 5.462 ms
 model is a hypothetical lower-time estimate, not an observed multicore
 measurement or a guaranteed speedup.
 
-Next: compare static, dynamic and guided scheduling (using
-schedule(runtime)) before adding a weighted static partition.
-No new CPU scheduling implementation or HIP measurement yet.
+The subsequent scheduling experiment implements the comparison below.
+HIP measurements remain pending.
+
+## OpenMP scheduling strategies
+
+Both OpenMP programs now support four scheduling policies. With neither
+`OMP_SCHEDULE` nor `PRIMES_SCHEDULE` set, the original explicit,
+contiguous `schedule(static)` remains the default. The serial and GPU
+programs are unchanged.
+
+| Policy | Selection | Implementation |
+| --- | --- | --- |
+| static | `OMP_SCHEDULE=static` | Equal contiguous chunks (original directive) |
+| dynamic | `OMP_SCHEDULE=dynamic,4096` | Runtime dispatch; chunk is logical iterations |
+| guided | `OMP_SCHEDULE=guided,4096` | Runtime dispatch; shrinking chunks, minimum 4096 |
+| weighted | `PRIMES_SCHEDULE=weighted` | One contiguous range per actual worker |
+
+Standard OpenMP chunked static scheduling (`OMP_SCHEDULE=static,4096`)
+is also supported through `schedule(runtime)`. For dynamic/guided, the
+chunk is a count of **logical work items**, not divisors (the wheel
+can test two candidates per item). The binaries print the selected policy
+and effective chunk size.
+
+### Weighted static
+
+Weighted scheduling requires a bound team, one worker per distinct
+OpenMP affinity place, and the Linux CPU list `PRIMES_FAST_CPUS`.
+The measured nvidio profile is `5-9,15-19`; fast places receive integer
+weight 3 and other places weight 2, approximating the measured 1.51:1
+throughput ratio. Classify each place using the processor IDs returned
+by the OpenMP runtime, not the OpenMP thread index. Reject unbound
+workers, places mixing fast/slow IDs, and duplicate worker places.
+This profile is machine-specific, not automatic detection of core type.
+
+For the actual team of T workers with positive weights w[i], let
+P[i] = sum(w[0..i-1]), W = P[T]. Each worker processes the half-open range
+
+```
+begin[i] = floor(work * P[i]   / W)
+end[i]   = floor(work * P[i+1] / W)
+```
+
+All ranges are contiguous, disjoint, and cover exactly `[0,work)`
+even when the work count is not divisible by W. The intermediate
+product is widened to 128 bits using the GCC/Clang integer extension.
+Weights are collected and prefix sums computed inside each parallel
+region, so the actual team rather than the requested team is used.
+The benchmark includes this setup, the two coordination barriers,
+the scan, and the final reduction; no per-candidate runtime dispatch
+is required. The binary reports the actual fast/slow worker counts.
+
+On nvidio (20 threads, all 20 cores), the expected group allocation
+is 60% of the iterations to ten fast cores, 40% to ten slow cores.
+The measured timing model in the previous section is an idealization,
+not a performance guarantee.
+
+### Test and compare on DGX Spark
+
+```sh
+OMP_NUM_THREADS=$(nproc) make test-schedules
+
+OMP_NUM_THREADS=$(nproc) make bench-schedules \
+    N=1000000000000037 RUNS=30
+
+# Try several logical-work-item chunk sizes:
+OMP_NUM_THREADS=$(nproc) make bench-schedules \
+    N=1000000000000037 RUNS=30 CHUNKS="256 1024 4096 16384"
+```
+
+The Make targets use spread binding and cores by default and run the
+two algorithms sequentially for each policy. Override `FAST_CPUS` for
+a different CPU topology, `OMP_PLACES` / `OMP_PROC_BIND` for different
+affinity (weighted still requires distinct bound places), and
+`CHUNKS` for dynamic/guided (default 4096).
+
+Example individual runs with identical affinity:
+
+```sh
+export OMP_NUM_THREADS=20 OMP_PROC_BIND=spread OMP_PLACES=cores
+OMP_SCHEDULE=static ./01_trial_omp 1000000000000037 30
+OMP_SCHEDULE=dynamic,4096 ./01_trial_omp 1000000000000037 30
+OMP_SCHEDULE=guided,4096 ./01_trial_omp 1000000000000037 30
+PRIMES_SCHEDULE=weighted PRIMES_FAST_CPUS=5-9,15-19 \
+    ./01_trial_omp 1000000000000037 30
+```
+
+On other machines with SMT, use `OMP_PLACES=threads` if a place would
+otherwise combine CPU IDs from different weight groups. Supply an
+explicit processor list such as `OMP_PLACES='{0},{1},{2},{3}'`
+if the runtime cannot discover topology; choose permitted CPU IDs.
+Do not oversubscribe affinity places in the weighted run.
+
+### Development validation
+
+With GCC 14.2, the host regression/CPU suite passed (96 CLI cases).
+All four OpenMP policies passed both trial and wheel suites at 1 and
+4 workers (192 CLI cases per team size, 384 total). Weighted tests
+also verified exact partition coverage and rounding, uint64 boundaries,
+CPU-list parsing, actual-team partitions, and rejection of missing or
+ambiguous affinity and oversubscribed places. A 9-worker benchmark
+smoke run (3 fast + 6 slow test weights) passed all 12 verifications
+with dynamic/guided chunks 64 and 4096.
+
+The development environment's OpenMP runtime could not discover CPU
+topology; tests used explicit places covering CPU IDs 0–8 and a synthetic
+fast list 1–3. The timings are not DGX performance measurements.
+GB10 scheduling validation and benchmark results are pending.
