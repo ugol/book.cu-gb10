@@ -163,6 +163,40 @@ trial division, not a practical replacement for Miller–Rabin or Pollard rho.
 
 ## Validation status
 
-The host-only tests passed with GCC in the development workspace. Neither
-nvcc nor hipcc nor either physical GPU was available there, so GPU compilation
-and execution remain to be verified on the target machines.
+- Host-only GCC regressions: PASS (100001 consecutive integers, 10001
+  wheel counts, uint64 boundaries, large cases).
+- NVIDIA DGX Spark (GB10, 48 SMs, sm_121), 2026-12-30:
+  real-device `make test-cuda` **44/44 CLI cases passed**
+  (22 per executable, including host-prefilter cases; GPU kernels
+  exercised for the remaining 12 cases per executable).
+- Both default CUDA benchmark runs passed CPU-reference verification.
+- AMD HIP: compilation and runtime validation pending.
+
+## Measured GB10 benchmark (2026-12-30)
+
+N = 1000000000039 (prime), floor(sqrt(N)) = 1000000.
+Median of 20 timed kernel runs after warm-up, reported by the user
+on NVIDIA GB10 (48 SMs).
+
+| Metric | 01_trial | 02_wheel |
+| --- | ---: | ---: |
+| Candidate slots | 999996 | 333332 |
+| Grid (blocks × threads) | 1536 × 256 | 652 × 256 |
+| GPU kernel median (ms) | 0.014144 | 0.008128 |
+| Candidate rate (million/s) | 70701.08 | 41010.33 |
+| CPU reference (ms) | 1.295699 | 1.299570 |
+| Verification | PASS | PASS |
+
+Wheel speedup: **1.74×**, a 42.5% reduction in kernel duration.
+The wheel has lower candidate throughput but performs substantially
+less work. Launch/scheduling overhead, grid parallelism, and the
+two dependent modulo tests are possible contributors, not measured
+bottlenecks. CPU timings use the independent early-exit reference,
+whereas GPU timings are kernel-only; they are not end-to-end speedups.
+No HIP measurements or broader input-size sweep yet.
+
+Run a larger prime to investigate scaling:
+
+```sh
+make bench-cuda N=1000000000000037 RUNS=30
+```
