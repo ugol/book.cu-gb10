@@ -252,7 +252,7 @@ trial division, not a practical replacement for Miller–Rabin or Pollard rho.
   The added multiple-factor cases passed, as did the updated GPU driver.
   The CUDA CLI cases include host-prefilter cases; 14 per executable
   exercise the GPU search. Matched CPU/OpenMP/GPU performance and
-  transaction timing numbers are still pending.
+  transaction timing measured for two primes (all six paths PASS on both).
 - AMD HIP: compilation and runtime validation pending.
 
 ## Measured GB10 benchmark (2026-12-30)
@@ -276,10 +276,85 @@ less work. Launch/scheduling overhead, grid parallelism, and the
 two dependent modulo tests are possible contributors, not measured
 bottlenecks. CPU timings use the independent early-exit reference,
 whereas GPU timings are kernel-only; they are not end-to-end speedups.
-No HIP measurements or broader input-size sweep yet.
+This is the initial CUDA-only benchmark, before the matched CPU baselines below.
+HIP measurements remain pending.
 
 Run a larger prime to investigate scaling:
 
 ```sh
 make bench-cuda N=1000000000000037 RUNS=30
 ```
+
+## Matched CPU/OpenMP/CUDA benchmarks (2026-12-30)
+
+User-reported measurements from DGX Spark (GB10, 48 SMs, 20 CPU
+threads for OpenMP), `OMP_NUM_THREADS=$(nproc) make bench-all`.
+Each algorithm uses the same candidate enumeration on CPU and GPU.
+All 12 benchmark verifications passed.
+
+| Input | N | floor(sqrt(N)) | Iterations |
+| --- | ---: | ---: | ---: |
+| Small prime | 1000000000039 | 1000000 | 20 |
+| Large prime | 1000000000000037 | 31622776 | 30 |
+
+### Median execution time (ms)
+
+| Backend / metric | Small trial | Small wheel | Large trial | Large wheel |
+| --- | ---: | ---: | ---: | ---: |
+| Serial CPU scan | 2.588235 | 0.863945 | 90.633697 | 30.163643 |
+| OpenMP scan (20 threads) | 0.932449 | 0.587176 | 9.006802 | 3.336267 |
+| CUDA kernel | 0.014240 | 0.008048 | 0.292544 | 0.102416 |
+| CUDA transaction | 0.024352 | 0.018304 | 0.302784 | 0.112536 |
+
+### Candidate throughput (million/s)
+
+| Backend | Small trial | Small wheel | Large trial | Large wheel |
+| --- | ---: | ---: | ---: | ---: |
+| Serial CPU | 386.36 | 385.83 | 348.91 | 349.46 |
+| OpenMP | 1072.44 | 567.69 | 3510.99 | 3159.50 |
+| CUDA kernel | 70224.44 | 41417.99 | 108095.78 | 102922.64 |
+
+Small: 999996 trial / 333332 wheel candidate slots;
+large: 31622772 trial / 10540924 wheel slots. CUDA grid:
+1536 × 256 for trial in both cases; wheel 652 × 256 for small,
+1536 × 256 for large. Independent CPU reference times (ms):
+small 1.297425 / 1.308322; large 45.249540 / 45.348677
+(trial/wheel respectively). Those oracle times are not matched baselines.
+
+### Speedups (ratio of reported medians)
+
+| Comparison | Small trial | Small wheel | Large trial | Large wheel |
+| --- | ---: | ---: | ---: | ---: |
+| OpenMP vs serial CPU | 2.78× | 1.47× | 10.06× | 9.04× |
+| CUDA kernel vs serial CPU | 181.76× | 107.35× | 309.81× | 294.52× |
+| CUDA transaction vs serial CPU | 106.28× | 47.20× | 299.33× | 268.04× |
+| CUDA kernel vs OpenMP | 65.48× | 72.96× | 30.79× | 32.58× |
+| CUDA transaction vs OpenMP | 38.29× | 32.08× | 29.75× | 29.65× |
+
+| Wheel vs trial | Small prime | Large prime |
+| --- | ---: | ---: |
+| Serial CPU | 3.00× | 3.00× |
+| OpenMP | 1.59× | 2.70× |
+| CUDA kernel | 1.77× | 2.86× |
+| CUDA transaction | 1.33× | 2.69× |
+
+Observations:
+
+- Serial wheel throughput per candidate is almost unchanged, so the
+  threefold candidate reduction translates to about 3× faster scans.
+- On the larger input, CUDA kernel throughput reaches 108.10 and 102.92
+  billion candidate slots/s for trial and wheel. The wheel's 2.86×
+  kernel speedup approaches the 3× work reduction.
+- For both GPU algorithms and input sizes the difference between
+  transaction and kernel medians is approximately 10.1–10.3 us.
+  This is a difference of medians, not a measured breakdown of each
+  overhead component.
+- OpenMP scalability improves with the larger workload: 10.06× and
+  9.04× on 20 threads (about 50% and 45% parallel efficiency).
+  Scheduling, CPU frequency, affinity and topology are plausible
+  contributors, not measured bottlenecks.
+- Matched wheel speedup on the larger input: 268.04× versus serial CPU
+  and 29.65× versus OpenMP, including steady-state GPU transaction
+  overhead. Setup, prefilter and verification remain excluded.
+- Comparison covers only these two inputs and one machine; no HIP
+  result or CPU thread-count scaling sweep yet.
