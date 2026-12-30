@@ -246,9 +246,13 @@ trial division, not a practical replacement for Miller–Rabin or Pollard rho.
   both OpenMP binaries also passed with one thread. The two added cases
   exercise minimum reduction across multiple valid factors. Default prime
   and composite 5005 benchmarks passed for all four CPU executables.
-- The GPU kernels are unchanged; the shared test suite now includes 24
-  cases per executable and the driver reports transaction timing. This
-  updated driver/test suite needs a rerun on GB10.
+- Updated DGX Spark validation (2026-12-30): host regressions PASS;
+  all six CPU/OpenMP/CUDA executables compiled and **144/144 CLI cases
+  passed** (24 per executable: 96 CPU/OpenMP + 48 CUDA).
+  The added multiple-factor cases passed, as did the updated GPU driver.
+  The CUDA CLI cases include host-prefilter cases; 14 per executable
+  exercise the GPU search. Matched CPU/OpenMP/GPU performance and
+  transaction timing numbers are still pending.
 - AMD HIP: compilation and runtime validation pending.
 
 ## Measured GB10 benchmark (2026-12-30)

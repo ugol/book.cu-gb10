@@ -59,8 +59,8 @@ Start with [the GB10 overview](README_GB10.md), the
 
 - [10_primes](10_primes/README.md) — 64-bit trial division and wheel
   factorization (6k ± 1) with shared CUDA/HIP kernels, matched serial and
-  OpenMP CPU baselines, and benchmark targets. Original GB10 validation:
-  44/44 CLI cases passed; updated GPU driver and HIP pending.
+  OpenMP CPU baselines, and benchmark targets. GB10 system validation:
+  144/144 CPU/OpenMP/CUDA CLI cases passed; HIP pending.
 
 ## License
 
