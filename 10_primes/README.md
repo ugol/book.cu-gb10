@@ -576,4 +576,66 @@ with dynamic/guided chunks 64 and 4096.
 The development environment's OpenMP runtime could not discover CPU
 topology; tests used explicit places covering CPU IDs 0–8 and a synthetic
 fast list 1–3. The timings are not DGX performance measurements.
-GB10 scheduling validation and benchmark results are pending.
+GB10 scheduling validation and benchmark results are recorded below.
+
+### DGX Spark scheduling validation and benchmark results (2026-12-30)
+
+User-reported, 20 OpenMP CPU threads, spread binding, cores affinity,
+N = 1000000000000037, 30 measured runs per executable. All 192 correctness
+cases passed (24 inputs × 2 algorithms × 4 strategies), and the actual
+weighted-team/partition regression passed. Both weighted benchmarks
+reported 10 fast and 10 slow workers. All 28 benchmark verifications
+passed across the two sweeps.
+
+Default chunk benchmark:
+
+| Policy | Chunk | Trial median (ms) | Wheel median (ms) | Trial million candidates/s | Wheel million candidates/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| static | — | 8.763878 | 3.343089 | 3608.31 | 3153.05 |
+| dynamic | 4096 | 5.529517 | 1.857774 | 5718.90 | 5673.95 |
+| guided | 4096 | 8.592268 | 3.209932 | 3680.38 | 3283.85 |
+| weighted | — | 7.089419 | 2.603204 | 4460.56 | 4049.21 |
+
+Chunk-size sweep (`CHUNKS="256 1024 4096 16384"`):
+
+| Policy | Chunk | Trial median (ms) | Wheel median (ms) | Trial million candidates/s | Wheel million candidates/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| static | — | 8.917151 | 3.326578 | 3546.29 | 3168.70 |
+| dynamic | 256 | 6.217733 | 1.951315 | 5085.90 | 5401.96 |
+| dynamic | 1024 | 5.649921 | 1.859898 | 5597.03 | 5667.47 |
+| dynamic | 4096 | 5.533178 | 1.856594 | 5715.12 | 5677.56 |
+| dynamic | 16384 | 5.486102 | 1.882769 | 5764.16 | 5598.63 |
+| guided | 256 | 8.129493 | 3.018737 | 3889.88 | 3491.83 |
+| guided | 1024 | 8.347028 | 3.017938 | 3788.51 | 3492.76 |
+| guided | 4096 | 8.202193 | 3.012715 | 3855.40 | 3498.81 |
+| guided | 16384 | 8.509721 | 3.079206 | 3716.08 | 3423.26 |
+| weighted | — | 7.075423 | 2.791140 | 4469.38 | 3776.57 |
+
+Observations (use medians from the chunk-size sweep for ratios):
+
+- Dynamic scheduling is fastest for both kernels: trial 5.486102 ms
+  at chunk 16384, wheel 1.856594 ms at chunk 4096, giving 1.63× and
+  1.79× speedup over contiguous static, respectively.
+- Dynamic,4096 is a good common setting for this input: trial within
+  1% of the fastest observed trial, wheel the fastest observed wheel.
+  These differences are small; no statistical significance claimed.
+- Weighted static improves over equal static by 1.26× on trial and
+  1.19× on wheel, but dynamic is 1.29× and 1.50× faster than weighted.
+  The trial weighted result (7.075423 ms) is about 1.30× the 5.462 ms
+  independent-core model, while equal static (8.917151 ms) is also 1.30×
+  its 6.857 ms model. Relative weighted-vs-static improvement thus
+  matches the simplified model reasonably well, despite neither
+  reaching the individual-core aggregate rate.
+- Guided remains much slower than dynamic; initial large chunks on
+  slower cores are a plausible source of imbalance. Dynamic can
+  redistribute more frequently. Actual per-worker iteration counts,
+  effective clocks, runtime effects, and code generation were not
+  measured, so the precise causes remain unproven.
+- Compared separately with the earlier GPU transaction medians on
+  the same N, CUDA remains 18.12× faster than the best dynamic trial
+  and 16.50× faster than the best dynamic wheel. These compare
+  different benchmark sweeps, not simultaneous measurements.
+- Default policy remains static for reproducibility; explicit dynamic
+  selection is recommended for the tested GB10 workload.
+
+No HIP performance measurements yet.
