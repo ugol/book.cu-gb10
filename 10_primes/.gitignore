@@ -3,3 +3,7 @@
 /01_trial_hip
 /02_wheel_hip
 /host_test
+/01_trial_cpu
+/02_wheel_cpu
+/01_trial_omp
+/02_wheel_omp

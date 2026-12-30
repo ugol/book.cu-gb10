@@ -46,6 +46,75 @@ independent odd-divisor reference. It checks every N from 0 to 100000,
 wheel counts for limits 0 to 10000, selected large cases and square-root
 arithmetic near the uint64 boundary. This does not substitute for GPU tests.
 
+## Matched CPU baselines and comparison
+
+The two GPU algorithms each have two CPU counterparts built from
+`cpu.cpp` (C++17, matching the existing shared GPU source):
+
+| Algorithm | Serial CPU | OpenMP CPU | CUDA | HIP |
+| --- | --- | --- | --- | --- |
+| 01 trial | 01_trial_cpu | 01_trial_omp | 01_trial_cuda | 01_trial_hip |
+| 02 wheel | 02_wheel_cpu | 02_wheel_omp | 02_wheel_cuda | 02_wheel_hip |
+
+Build, test and benchmark without a GPU toolkit:
+
+```sh
+make cpu
+OMP_NUM_THREADS=4 make test-cpu
+OMP_NUM_THREADS=4 make bench-cpu
+```
+
+On DGX Spark, benchmark all six serially (rather than concurrently):
+
+```sh
+OMP_NUM_THREADS=$(nproc) make test-cpu test-cuda
+OMP_NUM_THREADS=$(nproc) make bench-all
+OMP_NUM_THREADS=$(nproc) make bench-all N=1000000000000037 RUNS=30
+```
+
+On ROCm, use `make bench-all-hip` instead. For OpenMP scaling, set
+`OMP_NUM_THREADS` explicitly (e.g. 1, 2, 4, 8, 16, or all available
+cores); the binaries report the *actual* team size. Optional affinity
+settings: `OMP_PLACES=cores OMP_PROC_BIND=close`. For a CPU-native
+optimized build, run `make clean` before using
+`make cpu CXXFLAGS='-O3 -std=c++17 -march=native'`. Keep compiler
+flags and affinity consistent when comparing results.
+
+Both CPU variants use exactly the same prefilter, integer square-root
+bound, candidate functions and full-range scan as the corresponding GPU
+kernel: no global early exit. Serial finds the minimum factor locally;
+OpenMP uses static scheduling and `reduction(min:best)` across the team.
+Each timed pass is verified against the warm-up result, which is independently
+checked against the odd-divisor reference outside the timed interval.
+
+There are three distinct timing measurements:
+
+- **CPU scan median:** wall-clock scan (including OpenMP team dispatch,
+  scheduling and reduction), excluding common host prefilter, square root,
+  warm-up, independent reference and process startup.
+- **GPU kernel median:** device event time (existing metric).
+- **GPU transaction median:** host wall time for device sentinel reset,
+  kernel dispatch, event recording/synchronization and elapsed-time query,
+  and factor readback. Excludes GPU allocation, device/event setup, common
+  host prefilter, square root, warm-up, reference and process startup.
+  This includes the benchmark's event instrumentation; it is a steady-state
+  transaction measurement, not full application wall time.
+
+Use the CPU times for algorithm-matched speedups:
+
+| Comparison | Speedup (same algorithm unless indicated) |
+| --- | --- |
+| Wheel vs trial on one backend | trial time / wheel time |
+| OpenMP vs serial CPU | serial time / OpenMP time |
+| GPU kernel vs serial CPU | serial time / GPU kernel time |
+| GPU transaction vs OpenMP CPU | OpenMP time / GPU transaction time |
+
+The old single-run CPU odd-divisor reference printed by the GPU executable
+is still a correctness oracle, **not** a matched performance baseline.
+Use large primes for full-range throughput; easy factors yield skipped
+scans. GPU and CPU timings need not be directly comparable for tiny
+inputs where instrumentation or scheduling overhead dominates.
+
 ## Examples
 
 ```sh
@@ -159,7 +228,9 @@ trial division, not a practical replacement for Miller–Rabin or Pollard rho.
 - gpu.hpp: small CUDA/HIP API compatibility layer.
 - driver.hpp: launch geometry, verification, test cases and event timing.
 - host_test.cpp: CPU-only regression tests.
-- Makefile: separate CUDA, HIP, tests and benchmark targets.
+- cpu.cpp: matched serial and OpenMP implementations for both algorithms.
+- benchmark.hpp: shared CLI parser, median timing helper and test cases.
+- Makefile: separate CPU, CUDA, HIP, tests and benchmark targets.
 
 ## Validation status
 
@@ -170,6 +241,18 @@ trial division, not a practical replacement for Miller–Rabin or Pollard rho.
   (22 per executable, including host-prefilter cases; GPU kernels
   exercised for the remaining 12 cases per executable).
 - Both default CUDA benchmark runs passed CPU-reference verification.
+- Matched CPU additions: **96/96 CLI cases passed** with GCC 14.2
+  (24 cases per executable) with OpenMP configured for four threads;
+  both OpenMP binaries also passed with one thread. The two added cases
+  exercise minimum reduction across multiple valid factors. Default prime
+  and composite 5005 benchmarks passed for all four CPU executables.
+- Updated DGX Spark validation (2026-12-30): host regressions PASS;
+  all six CPU/OpenMP/CUDA executables compiled and **144/144 CLI cases
+  passed** (24 per executable: 96 CPU/OpenMP + 48 CUDA).
+  The added multiple-factor cases passed, as did the updated GPU driver.
+  The CUDA CLI cases include host-prefilter cases; 14 per executable
+  exercise the GPU search. Matched CPU/OpenMP/GPU performance and
+  transaction timing numbers are still pending.
 - AMD HIP: compilation and runtime validation pending.
 
 ## Measured GB10 benchmark (2026-12-30)
