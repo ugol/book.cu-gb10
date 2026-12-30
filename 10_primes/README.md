@@ -413,3 +413,62 @@ rates. No mapping between Linux CPU IDs and core type is assumed.
 The current OpenMP loop uses explicit schedule(static), so changing
 OMP_SCHEDULE alone will not change scheduling; a schedule(runtime)
 variant would be needed for dynamic/guided experiments.
+
+## Per-core pinned CPU measurements (2026-12-30)
+
+User-reported trial division, N = 1000000000000037, 5 timed runs per
+binary/CPU. Both binaries pinned to the same CPU with taskset;
+OpenMP additionally used OMP_NUM_THREADS=1, OMP_PROC_BIND=spread,
+OMP_PLACES=cores. The provided summary reports medians, not the
+underlying verification statuses or frequency measurements.
+
+| Linux CPU ID | Serial median (ms) | OpenMP median (ms) |
+| ---: | ---: | ---: |
+| 0 | 135.103000 | 137.003993 |
+| 1 | 135.078968 | 136.955704 |
+| 2 | 135.161816 | 137.137177 |
+| 3 | 135.151799 | 137.058985 |
+| 4 | 135.182488 | 137.001081 |
+| 5 | 90.638837 | 90.686838 |
+| 6 | 90.643093 | 90.723765 |
+| 7 | 90.782438 | 90.794741 |
+| 8 | 90.960389 | 91.001622 |
+| 9 | 90.936486 | 91.008421 |
+| 10 | 135.166504 | 136.956585 |
+| 11 | 135.179399 | 137.061545 |
+| 12 | 135.084216 | 136.980361 |
+| 13 | 135.088552 | 137.029257 |
+| 14 | 135.176471 | 137.081737 |
+| 15 | 90.942454 | 90.998230 |
+| 16 | 90.663989 | 90.693093 |
+| 17 | 90.776870 | 90.835350 |
+| 18 | 90.702821 | 90.741269 |
+| 19 | 90.628518 | 90.689990 |
+
+| Inferred core group | CPU IDs | Mean serial (ms) | Mean OpenMP (ms) |
+| --- | --- | ---: | ---: |
+| Efficiency (likely Cortex-A725) | 0–4, 10–14 | 135.137321 | 137.026642 |
+| Performance (likely Cortex-X925) | 5–9, 15–19 | 90.767590 | 90.817332 |
+
+The faster group has 1.49× serial and 1.51× single-thread OpenMP
+throughput. At fixed CPU ID the OpenMP timing penalty is small:
+1.40% in the slower group and 0.05% in the faster group. This supports
+the affinity/core-performance explanation of the previous serial vs
+OpenMP-1 discrepancy. The group IDs describe this machine's measured
+rates; CPU part identification has not been independently checked.
+
+Static equal-sized chunks implicitly wait for the slowest core.
+Using the measured one-thread OpenMP means, idealized weighted static
+scheduling would assign about 60.1% of the iterations to the ten faster
+cores, and 39.9% to the ten slower cores (per-core weight ratio about
+1.51:1). Assuming independent single-core rates, no power/frequency
+changes, and no scheduling/join overhead, the reciprocal sum of the
+individual rates predicts 5.462 ms at 20 threads; equal chunks instead
+give an idealized slowest-core bound of 6.857 ms. Actual 20-thread
+static time was 8.786448 ms in the earlier scaling test. The 5.462 ms
+model is a hypothetical lower-time estimate, not an observed multicore
+measurement or a guaranteed speedup.
+
+Next: compare static, dynamic and guided scheduling (using
+schedule(runtime)) before adding a weighted static partition.
+No new CPU scheduling implementation or HIP measurement yet.
